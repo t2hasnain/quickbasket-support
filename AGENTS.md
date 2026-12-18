@@ -20,7 +20,7 @@ quickbasket is a online grocery store  we face problem for refund and customer g
 ## 3. Commands
 <!-- Write your 4 commands, with uv or pip (TECH-REQUIREMENTS.md, section 3). -->
 - Install: `python -m venv .venv`, activate `.venv`, then `pip install -r requirements.txt`
-- Check the model and key: `python -m copilot.config`
+- Check the model and key: `python -m copilot.configpython -m copilot.config`
 - Run tests: `python -m pytest`
 - Run the app: `python -m copilot.cli chat`
 
