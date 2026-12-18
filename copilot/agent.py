@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, AgentState, Runtime, ToolCallRequest
@@ -211,13 +211,24 @@ def build_agent(
     @tool
     def create_ticket(
         summary: str,
-        category: str,
-        priority: str,
+        category: Literal[
+            "order_status",
+            "refund",
+            "delivery_problem",
+            "product_question",
+            "complaint",
+            "other",
+        ],
+        priority: Literal["low", "normal", "high", "urgent"],
         order_id: str | None = None,
     ) -> str:
         """Create a support ticket for QuickBasket staff when an issue needs follow-up.
 
-        Inputs: summary (str, 1-200 chars), category (str), priority (str), order_id (optional str).
+        Inputs:
+        - summary (str): 1-200 character summary.
+        - category (str): one of 'order_status', 'refund', 'delivery_problem', 'product_question', 'complaint', 'other'.
+        - priority (str): one of 'low', 'normal', 'high', 'urgent'.
+        - order_id (optional str): existing order ID (e.g. 'QB-1001').
         """
         return json.dumps(
             store.create_ticket(summary, category, priority, order_id=order_id),
