@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copilot.safety import mask_pii
-
+.
 
 def test_mask_pii_phones() -> None:
     assert mask_pii("Call 0300-1234567") == "Call [PHONE]"
