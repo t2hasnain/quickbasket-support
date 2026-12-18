@@ -1,0 +1,5 @@
+langchain>=1.7.0
+langgraph
+langchain-groq
+python-dotenv
+pytest
