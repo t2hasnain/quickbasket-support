@@ -8,12 +8,12 @@ An AI customer support copilot for QuickBasket (an online grocery and home store
 - [x] Feature 1: Store tools and privacy
 - [x] Feature 2: Support chat agent and logs
 - [x] Feature 3: Guardrails and evals
-- [ ] Bonus: ticket triage
+- [x] Bonus: ticket triage
 - [ ] Bonus: client change card
-- [ ] Bonus: backend (FastAPI)
-- [ ] Bonus: frontend
+- [x] Bonus: backend (FastAPI)
+- [x] Bonus: frontend
 - [ ] Bonus: tracing (LangSmith)
-- [ ] Bonus: GitHub test check
+- [x] Bonus: GitHub test check
 
 ## How to run it
 Activate `.venv` (or use `.\.venv\Scripts\python.exe`), then run:
@@ -28,6 +28,16 @@ Activate `.venv` (or use `.\.venv\Scripts\python.exe`), then run:
 # View log summary and last 20 log lines
 .\.venv\Scripts\python.exe -m copilot.cli logs
 .\.venv\Scripts\python.exe -m copilot.cli logs --last 20
+
+# Classify one message with structured TicketTriage (Bonus 1)
+.\.venv\Scripts\python.exe -m copilot.cli triage "Mera order QB 1017 abhi tak nahi aaya"
+
+# Start FastAPI Backend (Bonus 3 + Auth/RBAC/Cart/Admin API on port 8000)
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --port 8000
+
+# Start Next.js 16 Frontend (Bonus 4 + Storefront, Staff Desk & Admin Panel on port 3000)
+cd frontend\my-app
+npm run dev
 
 # Run live support and red-team evals
 .\.venv\Scripts\python.exe -m evals.run_evals

@@ -15,6 +15,7 @@ from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
+from copilot.triage import triage_message
 
 
 def format_log_summary(log_path: str | Path = "logs/copilot.jsonl") -> str:
@@ -163,7 +164,7 @@ def run_chat(log_path: str | Path = "logs/copilot.jsonl") -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI entry point supporting `chat` and `logs`."""
+    """CLI entry point supporting `chat`, `logs`, and `triage`."""
     parser = argparse.ArgumentParser(prog="copilot.cli")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -174,6 +175,9 @@ def main(argv: list[str] | None = None) -> None:
     logs_p.add_argument("--last", type=int, default=None, help="Show last N log lines")
     logs_p.add_argument("--log-path", default="logs/copilot.jsonl")
 
+    triage_p = sub.add_parser("triage", help="Classify one message using structured output (R19-R23)")
+    triage_p.add_argument("message", help="Customer message to triage")
+
     args = parser.parse_args(argv)
     if args.command == "chat":
         run_chat(log_path=args.log_path)
@@ -182,6 +186,10 @@ def main(argv: list[str] | None = None) -> None:
             print(format_last_logs(log_path=args.log_path, last=args.last))
         else:
             print(format_log_summary(log_path=args.log_path))
+    elif args.command == "triage":
+        model = get_model()
+        res = triage_message(args.message, model)
+        print(json.dumps(res.model_dump(), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

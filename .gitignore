@@ -2,12 +2,21 @@
 .env
 .env.*
 !.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # Python and tools
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Frontend build and dependencies
+node_modules/
+**/node_modules/
+.next/
+**/.next/
 
 # Logs from running the copilot
 logs/

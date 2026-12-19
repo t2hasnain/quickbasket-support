@@ -50,3 +50,13 @@ def test_fake_model_in_agent_calls_one_tool(tmp_path: Path) -> None:
     )
     assert len(fake.calls) == 2
     assert "QB-1001" in result["messages"][-1].content
+
+
+def test_ci_workflow_yaml_exists_and_has_no_secrets() -> None:
+    wf = Path(".github/workflows/tests.yml")
+    assert wf.exists()
+    text = wf.read_text(encoding="utf-8")
+    assert "pytest" in text
+    assert "secrets." not in text
+    assert "AIza" not in text
+    assert "gsk_" not in text
