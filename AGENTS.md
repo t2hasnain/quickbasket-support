@@ -26,7 +26,7 @@ quickbasket is a online grocery store  we face problem for refund and customer g
 
 ## 4. How we work
 <!-- The order AI must follow. Example: read the spec first, one task at a time, stop after each task. -->
-- read the spec first one task at a time stop after each task
+- read the spec first one task at a time stop after each task always ask before running commands 
 
 ## 5. Code rules
 <!-- Example: money rules in plain Python in store.py, never only in a prompt. Type hints on every function. -->
