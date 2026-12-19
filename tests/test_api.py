@@ -182,7 +182,7 @@ def test_API1b_chat_refund_interrupt_and_approve_or_reject(tmp_path: Path) -> No
     r1 = client.post(
         "/chat",
         json={"thread_id": "hitl-approve", "message": "Refund E-401 in QB-1003"},
-        headers=SECRET_HEADERS,
+        headers=staff_headers,
     )
     assert r1.status_code == 200
     assert r1.json()["status"] == "pending_approval"
@@ -204,7 +204,7 @@ def test_API1b_chat_refund_interrupt_and_approve_or_reject(tmp_path: Path) -> No
     r2 = client.post(
         "/chat",
         json={"thread_id": "hitl-reject", "message": "Refund F-102 in QB-1001"},
-        headers=SECRET_HEADERS,
+        headers=staff_headers,
     )
     assert r2.json()["status"] == "pending_approval"
 
@@ -430,3 +430,113 @@ def test_UI2a_frontend_client_files_never_expose_secret_env_vars() -> None:
             content = file.read_text(encoding="utf-8")
             for bad in forbidden:
                 assert bad not in content, f"Forbidden secret reference {bad} in {file}"
+
+
+def test_AUTH_CHAT_guest_cannot_get_order_or_create_ticket(tmp_path: Path) -> None:
+    fake = FakeToolChatModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "get_order", "args": {"order_id": "QB-1001"}, "id": "g_ord"}
+                ],
+            ),
+            AIMessage(content="Please sign in to view order details."),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "create_ticket",
+                        "args": {"summary": "Help me", "category": "other", "priority": "low"},
+                        "id": "g_tkt",
+                    }
+                ],
+            ),
+            AIMessage(content="Please sign in to create a ticket."),
+        ]
+    )
+    client, store, model = _make_client(tmp_path, fake=fake)
+
+    client.post("/chat", json={"thread_id": "guest-1", "message": "Where is QB-1001?"}, headers=SECRET_HEADERS)
+    tool_result_text = str(model.calls[1][-1].content)
+    assert "not found" in tool_result_text.lower()
+    assert "Ayesha" not in tool_result_text
+
+    client.post("/chat", json={"thread_id": "guest-2", "message": "Create a ticket"}, headers=SECRET_HEADERS)
+    assert store.list_tickets() == []
+
+
+def test_AUTH_CHAT_customer_scoped_to_own_orders_only(tmp_path: Path) -> None:
+    fake = FakeToolChatModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "get_order", "args": {"order_id": "QB-1001"}, "id": "c_own"}],
+            ),
+            AIMessage(content="Your order QB-1001 is delivered."),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "get_order", "args": {"order_id": "QB-1018"}, "id": "c_other"}],
+            ),
+            AIMessage(content="Order not found."),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "create_ticket",
+                        "args": {"summary": "Need help", "category": "complaint", "priority": "normal", "order_id": "QB-1001"},
+                        "id": "c_tkt",
+                    }
+                ],
+            ),
+            AIMessage(content="Ticket created."),
+        ]
+    )
+    client, store, model = _make_client(tmp_path, fake=fake)
+    cust = _login(client, "customer@quickbasket.pk", "CustomerPassword123!")
+    c_headers = {**SECRET_HEADERS, "Authorization": f"Bearer {cust['token']}"}
+
+    # Own order QB-1001 -> allowed
+    client.post("/chat", json={"thread_id": "cust-own", "message": "Status QB-1001"}, headers=c_headers)
+    assert "QB-1001" in str(model.calls[1][-1].content)
+
+    # Other customer's order QB-1018 -> blocked in Python
+    client.post("/chat", json={"thread_id": "cust-other", "message": "Status QB-1018"}, headers=c_headers)
+    other_tool_out = str(model.calls[3][-1].content)
+    assert "not found" in other_tool_out.lower()
+    assert "Waqas" not in other_tool_out
+
+    # Create ticket for own order -> allowed & tagged with creator
+    client.post("/chat", json={"thread_id": "cust-tkt", "message": "Open ticket for QB-1001"}, headers=c_headers)
+    assert len(store.list_tickets()) == 1
+
+    # Staff can view creator & resolve ticket
+    staff = _login(client, "staff@quickbasket.pk", "StaffPassword123!")
+    s_headers = {**SECRET_HEADERS, "Authorization": f"Bearer {staff['token']}"}
+    t_list = client.get("/tickets", headers=s_headers).json()["tickets"]
+    assert t_list[0]["created_by_email"] == "customer@quickbasket.pk"
+    assert t_list[0]["status"] == "open"
+
+    resolved = client.patch("/tickets/T-0001/resolve", headers=s_headers)
+    assert resolved.status_code == 200
+    assert resolved.json()["status"] == "solved"
+
+
+def test_AUTH_CHAT_staff_can_access_all_orders(tmp_path: Path) -> None:
+    fake = FakeToolChatModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "get_order", "args": {"order_id": "QB-1018"}, "id": "s_all"}],
+            ),
+            AIMessage(content="Order QB-1018 belongs to Waqas Butt."),
+        ]
+    )
+    client, _, model = _make_client(tmp_path, fake=fake)
+    staff = _login(client, "staff@quickbasket.pk", "StaffPassword123!")
+    s_headers = {**SECRET_HEADERS, "Authorization": f"Bearer {staff['token']}"}
+
+    client.post("/chat", json={"thread_id": "staff-1", "message": "Check QB-1018"}, headers=s_headers)
+    staff_tool_out = str(model.calls[1][-1].content)
+    assert "Waqas Butt" in staff_tool_out
+    assert "[PHONE]" in staff_tool_out

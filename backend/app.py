@@ -40,8 +40,111 @@ from backend.service import CommerceService, SupabaseRestMirror
 from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import log_event, summarize_logs
-from copilot.store import Store
+from copilot.store import Store, normalize_order_id
 from copilot.triage import triage_message
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+class ScopedStore:
+    """Enforces non-bypassable Python RBAC and order ownership on AI Copilot tools."""
+
+    def __init__(
+        self,
+        base: Store,
+        order_owners: dict[str, str],
+        user: dict[str, Any] | None,
+        ticket_meta: dict[str, dict[str, Any]],
+    ) -> None:
+        self._base = base
+        self._order_owners = order_owners
+        self._user = user
+        self._ticket_meta = ticket_meta
+
+    @property
+    def _role(self) -> str:
+        return self._user["role"] if self._user else "guest"
+
+    def _owns_order(self, order_id: str | None) -> bool:
+        if not self._user:
+            return False
+        if self._role in {"staff", "admin"}:
+            return True
+        norm = normalize_order_id(order_id or "")
+        if not norm:
+            return False
+        return self._order_owners.get(norm) == self._user["user_id"]
+
+    def find_products(self, query: str) -> list[dict[str, Any]]:
+        return self._base.find_products(query)
+
+    def get_order(self, order_id: str) -> dict[str, Any] | None:
+        if self._role == "guest":
+            return None
+        if not self._owns_order(order_id):
+            return None
+        return self._base.get_order(order_id)
+
+    def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        if self._role == "guest":
+            return {
+                "eligible": False,
+                "amount": 0,
+                "message": "Please sign in to check refund eligibility for an order.",
+            }
+        if not self._owns_order(order_id):
+            return {
+                "eligible": False,
+                "amount": 0,
+                "message": "Order not found. You can only check refunds for your own orders.",
+            }
+        return self._base.check_refund(order_id, sku, reason)
+
+    def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        if self._role == "guest":
+            return {
+                "ok": False,
+                "error": "Please sign in to request a refund.",
+            }
+        if not self._owns_order(order_id):
+            return {
+                "ok": False,
+                "error": "Order not found. You can only request refunds for your own orders.",
+            }
+        return self._base.issue_refund(order_id, sku, reason)
+
+    def create_ticket(
+        self,
+        summary: str,
+        category: str,
+        priority: str,
+        order_id: str | None = None,
+    ) -> dict[str, Any]:
+        if self._role == "guest":
+            return {
+                "ok": False,
+                "error": "Please sign in to create a support ticket.",
+            }
+        if order_id and not self._owns_order(order_id):
+            return {
+                "ok": False,
+                "error": "You can only create a support ticket for your own orders.",
+            }
+        res = self._base.create_ticket(summary, category, priority, order_id=order_id)
+        if res.get("ok") and self._user:
+            self._ticket_meta[res["ticket_id"]] = {
+                "status": "open",
+                "created_by_id": self._user["user_id"],
+                "created_by_email": self._user["email"],
+                "created_by_role": self._user["role"],
+                "resolved_by": None,
+            }
+        return res
+
+    def list_tickets(self) -> list[dict[str, Any]]:
+        return self._base.list_tickets()
+
+    def list_refunds(self) -> list[dict[str, Any]]:
+        return self._base.list_refunds()
 
 
 def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
@@ -97,20 +200,35 @@ def create_app(
     )
     commerce = CommerceService(store=active_store, mirror=mirror)
 
-    # Lazy agent holder so importing backend.app never requires an LLM key until /chat or /triage runs
-    agent_holder: dict[str, Any] = {"model": model, "agent": None}
+    # Shared checkpointer + per-user scoped agents so memory persists without leaking order access across roles
+    shared_checkpointer = InMemorySaver()
+    agent_holder: dict[str, Any] = {"model": model, "agents": {}}
     pending_refunds_by_thread: dict[str, dict[str, Any]] = {}
+    ticket_meta: dict[str, dict[str, Any]] = {}
 
-    def _get_model_and_agent() -> tuple[BaseChatModel, Any]:
+    def _get_model_and_agent(user: dict[str, Any] | None = None) -> tuple[BaseChatModel, Any]:
         if agent_holder["model"] is None:
             agent_holder["model"] = get_model()
-        if agent_holder["agent"] is None:
-            agent_holder["agent"] = build_agent(
+        if user is None:
+            scope_key = "guest"
+        elif user["role"] in {"staff", "admin"}:
+            scope_key = f"staff:{user['user_id']}"
+        else:
+            scope_key = f"customer:{user['user_id']}"
+        if scope_key not in agent_holder["agents"]:
+            scoped = ScopedStore(
+                base=active_store,
+                order_owners=commerce._order_owners,
+                user=user,
+                ticket_meta=ticket_meta,
+            )
+            agent_holder["agents"][scope_key] = build_agent(
                 agent_holder["model"],
-                active_store,
+                scoped,  # type: ignore[arg-type]
+                checkpointer=shared_checkpointer,
                 log_path=str(resolved_log_path),
             )
-        return agent_holder["model"], agent_holder["agent"]
+        return agent_holder["model"], agent_holder["agents"][scope_key]
 
     app = FastAPI(title="QuickBasket Support & Commerce API", version="1.0.0")
 
@@ -274,7 +392,7 @@ def create_app(
         subject = user["user_id"] if user else f"ip:{extract_client_ip(request)}"
         limiter.check_and_record("chat", subject, limit=12, window_s=60.0)
 
-        _, agent = _get_model_and_agent()
+        _, agent = _get_model_and_agent(user)
         result = agent.invoke(
             {"messages": [{"role": "user", "content": req.message}]},
             config={"configurable": {"thread_id": req.thread_id}},
@@ -308,7 +426,7 @@ def create_app(
         req: ApproveRequest,
         actor: dict[str, Any] = Depends(require_perm("can_approve_refunds")),
     ) -> dict[str, Any]:
-        _, agent = _get_model_and_agent()
+        _, agent = _get_model_and_agent(actor)
         reason = req.reason.strip() or (
             "Approved by staff" if req.decision == "approve" else "Rejected by staff"
         )
@@ -362,7 +480,37 @@ def create_app(
     def get_tickets(
         _: dict[str, Any] = Depends(require_perm("can_manage_tickets")),
     ) -> dict[str, Any]:
-        return {"tickets": active_store.list_tickets()}
+        enriched = []
+        for t in active_store.list_tickets():
+            meta = ticket_meta.get(t["ticket_id"], {})
+            enriched.append(
+                {
+                    **t,
+                    "status": meta.get("status", "open"),
+                    "created_by_email": meta.get("created_by_email", "copilot"),
+                    "resolved_by": meta.get("resolved_by"),
+                }
+            )
+        return {"tickets": enriched}
+
+    @app.patch("/tickets/{ticket_id}/resolve", dependencies=[Depends(require_secret)])
+    def resolve_ticket(
+        ticket_id: str,
+        actor: dict[str, Any] = Depends(require_perm("can_manage_tickets")),
+    ) -> dict[str, Any]:
+        exists = any(t["ticket_id"] == ticket_id for t in active_store.list_tickets())
+        if not exists:
+            raise HTTPException(status_code=404, detail=f"Ticket {ticket_id} not found.")
+        meta = ticket_meta.setdefault(ticket_id, {})
+        meta["status"] = "solved"
+        meta["resolved_by"] = actor["email"]
+        commerce.record_audit(
+            actor,
+            "ticket.resolve",
+            ticket_id,
+            {"status": "solved"},
+        )
+        return {"ok": True, "ticket_id": ticket_id, "status": "solved", "resolved_by": actor["email"]}
 
     @app.get("/refunds", dependencies=[Depends(require_secret)])
     def get_refunds(
@@ -403,7 +551,7 @@ def create_app(
         actor: dict[str, Any] = Depends(require_perm("can_manage_tickets")),
     ) -> dict[str, Any]:
         limiter.check_and_record("chat", actor["user_id"], limit=12, window_s=60.0)
-        llm, _ = _get_model_and_agent()
+        llm, _ = _get_model_and_agent(actor)
         res = triage_message(req.message, llm)
         return res.model_dump()
 
