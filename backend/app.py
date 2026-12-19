@@ -293,6 +293,10 @@ def create_app(
 
         return _dep
 
+    @app.get("/")
+    def root() -> dict[str, Any]:
+        return {"service": "QuickBasket Support & Commerce API", "ok": True}
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "store_today": settings.store_today}
