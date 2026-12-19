@@ -1,66 +1,59 @@
-# Plan: QuickBasket Web Frontend (Customer Store, Staff Desk & Admin Panel)
+# Plan: QuickBasket Next.js Frontend (Customer Store, Staff Desk & Admin Panel)
 
 - Spec: specs/08-frontend-app/spec.md
 
 > A plan says HOW. Do not add new rules here. If a rule is missing, add it to the spec first.
 
 ## 1. Approach
-Build a clean, modular React + TypeScript + Vite application inside `frontend/` styled with semantic CSS variables implementing `BRANDING.md` (`tokens.css` — zero generic UI-kit bloat, zero Tailwind gradient slop). Organize code by domain (`auth`, `storefront`, `staff`, `admin`, `shared`) talking to the FastAPI backend via a typed API client (`frontend/src/api/client.ts`). Configure Vite `/api` proxy in development and optional static serving from FastAPI for single-port desk demos.
+Build inside the existing **Next.js 16.5 App Router** project at `frontend/my-app` (React 19, TypeScript, Tailwind CSS v4). Configure `app/globals.css` with exact `BRANDING.md` design tokens (`--qb-primary: #14532D`, `--qb-accent: #D97706`, `--qb-bg: #FAF9F6`, `--qb-bg-ops: #F4F5F4`, fonts, and `tabular-nums`). Use `@supabase/supabase-js` on the client with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` only, and route all FastAPI calls through a Next.js server Route Handler (`app/api/qb/[...path]/route.ts`) that reads server-only `BACKEND_URL` and `API_SECRET` (or `API_SECERT`), attaches `X-API-Secret`, forwards `Authorization: Bearer <token>` and `X-Forwarded-For`, and relays `429 Retry-After` headers for clean rate-limit banners.
 
 ## 2. Files
 | File | New or changed | What it does |
 |---|---|---|
-| `frontend/package.json` & `vite.config.ts` | new | React + TypeScript + Vite + Lucide icons setup and `/api` proxy to FastAPI |
-| `frontend/src/styles/tokens.css` | new | Exact `BRANDING.md` color, typography, tabular-num, badge, table, and layout CSS tokens |
-| `frontend/src/api/client.ts` | new | Typed REST client with bearer token header, 401/403 handling, and zero client secrets |
-| `frontend/src/context/AuthContext.tsx` | new | Current user, role (`customer`/`staff`/`admin`), permissions, login/signup/logout |
-| `frontend/src/pages/LoginSignupPage.tsx` | new | Clean Customer Signup & Role-Aware Login screen |
-| `frontend/src/pages/CustomerStorePage.tsx` | new | Storefront catalog, search, category pills, free-delivery bar, and slide-over Cart/Checkout drawer |
-| `frontend/src/pages/CustomerOrdersAndChatPage.tsx` | new | Customer `My Orders`, refund window indicators, and QuickBasket AI Copilot chat (`new` thread, HITL status) |
-| `frontend/src/pages/StaffDeskPage.tsx` | new | Permission-gated Staff Console: HITL Refund Approvals, Tickets & AI Triage, Order Status, Stock toggle |
-| `frontend/src/pages/AdminPanelPage.tsx` | new | Admin Console: Add/Edit Staff & Permissions, Product Catalog CRUD, Masked Customers, Settings, Staff Audit & Guardrail Logs |
+| `frontend/my-app/.env.example` | new | Documents `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `BACKEND_URL` + `API_SECRET` |
+| `frontend/my-app/package.json` | changed | Add `@supabase/supabase-js` and `lucide-react` to existing Next.js 16.5 setup |
+| `frontend/my-app/app/globals.css` & `app/layout.tsx` | changed | Apply `BRANDING.md` CSS tokens, `Plus Jakarta Sans` / `Inter` / `JetBrains Mono` Google fonts, and `AuthProvider` |
+| `frontend/my-app/app/api/qb/[...path]/route.ts` | new | Server-only BFF proxy attaching `X-API-Secret` (`API_SECRET` / `API_SECERT`) and forwarding user JWT + client IP to FastAPI |
+| `frontend/my-app/lib/supabase.ts` & `lib/api.ts` | new | Browser Supabase client (`NEXT_PUBLIC_*` only) + typed `/api/qb/*` fetcher with `429 Retry-After` parsing |
+| `frontend/my-app/context/AuthContext.tsx` | new | Session, role (`customer` / `staff` / `admin`), permissions, login/signup/logout state |
+| `frontend/my-app/app/login/page.tsx` & `app/signup/page.tsx` | new | Role-aware Login & Customer Signup pages with inline validation and rate-limit cooldown banner |
+| `frontend/my-app/app/page.tsx` & `components/CartDrawer.tsx` | changed / new | Customer Storefront catalog, search, category pills, `Rs 5,000` free-delivery progress, and Cart/Checkout drawer |
+| `frontend/my-app/app/orders/page.tsx` & `app/support/page.tsx` | new | Customer `My Orders`, refund eligibility/status badges, and QuickBasket AI Support Copilot chat |
+| `frontend/my-app/app/staff/page.tsx` | new | Permission-gated Staff Operations Desk (HITL Refund Approve/Reject, Tickets & AI Triage, Orders, Stock) |
+| `frontend/my-app/app/admin/page.tsx` | new | Admin Control Panel (Add/Edit Staff & Permissions, Product CRUD, Masked Customers, Settings, Staff Audit & Guardrail Logs) |
 
 ## 3. Data
 ```typescript
-interface AuthSession {
-  token: string;
-  user: {
-    user_id: string;
-    name: string;
-    email: string;
-    role: "customer" | "staff" | "admin";
-    permissions: {
-      can_approve_refunds: boolean;
-      can_manage_orders: boolean;
-      can_manage_tickets: boolean;
-      can_manage_products: boolean;
-    };
-  };
+// Browser -> Next.js BFF (/api/qb/...) -> FastAPI (with X-API-Secret + Bearer JWT)
+interface ApiError {
+  status: number;
+  message: string;
+  retryAfterSeconds?: number; // populated on 429 Too Many Requests
 }
 ```
 
-## 4. Functions & Views
-| Module / Component | Input | Output | Rules |
+## 4. Routes & Modules
+| Next.js Route | Role | What it renders / does | Rules |
 |---|---|---|---|
-| `LoginSignupPage` | email/password or signup fields | stores session & routes by role | UI-1, UI-3 |
-| `CustomerStorePage` + `CartDrawer` | search/category, cart mutations, checkout | live product grid, `Rs 5,000` free-delivery math, `QB-XXXX` order | UI-1, UI-4 |
-| `CopilotChatPanel` | `thread_id`, message | tool activity chips, final reply, or `"Waiting for Staff Approval"` state | UI-2, UI-4 |
-| `StaffDeskPage` | pending refunds, orders, tickets, triage input | `POST /approve` with reason, order status updates, `TicketTriage` card | UI-5 |
-| `AdminPanelPage` | staff form, product CRUD form, audit filter, settings | staff RBAC updates, catalog updates, audit & `L7` telemetry tables | UI-6 |
+| `/api/qb/[...path]` (Server Route Handler) | Server-only | Reads `API_SECRET`/`API_SECERT`, calls FastAPI with `X-API-Secret` + user JWT | UI-2 |
+| `/login`, `/signup` | Public | Supabase-backed auth forms, rate-limit countdown (`429`), role redirect | UI-1, UI-3 |
+| `/`, `/orders`, `/support` | Public browse / `customer` | Storefront grid, `CartDrawer` (`Rs 5,000` rule, idempotent checkout), Orders & Copilot chat | UI-1, UI-4 |
+| `/staff` | `staff`, `admin` | Permission-gated HITL Refund Approvals, Ticket Triage, Order Status, Stock | UI-5 |
+| `/admin` | `admin` | Staff RBAC manager, Product Catalog CRUD, Customers, Settings, Staff Audit & Guardrail Logs | UI-6 |
 
 ## 5. Screens
-1. **Auth (`/login`, `/signup`):** Split or centered crisp card on warm alabaster (`#FAF9F6`) with QuickBasket Karachi wordmark, inline validation, and demo quick-fill buttons for live desk evaluation.
-2. **Customer Shell (`/`, `/orders`, `/support`):** Retail top header (`Karachi 9AM–9PM`, free-delivery bar, Cart button), responsive 4-column grocery grid, right slide-over Cart & Checkout drawer, Orders timeline, and Copilot Support Chat.
-3. **Staff Operational Shell (`/staff`):** Neutral stone background (`#F4F5F4`), compact left rail, live counter badge on `Pending Refunds`, side-by-side HITL approval cards, Ticket Triage inspector, and Order table.
-4. **Admin Operational Shell (`/admin`):** Compact left rail with `Team & Roles`, `Products CRUD`, `Orders & Customers`, `Audit & AI Safety Logs`, and `Store Settings`.
+1. **Login & Signup (`/login`, `/signup`):** Warm alabaster (`#FAF9F6`), QuickBasket Karachi header, inline field errors, and rate-limit cooldown alert when `429` triggers.
+2. **Customer Storefront, Cart, Orders & Copilot (`/`, `/orders`, `/support`):** Category tabs, SKU/name search, free-delivery bar, slide-over Cart/Checkout drawer, Order history with refund status, and AI Copilot chat with tool chips & HITL hold notice.
+3. **Staff Desk (`/staff`):** Neutral stone (`#F4F5F4`), compact sidebar, live `Pending Refunds` badge, Approve/Reject + mandatory reason cards, Ticket Triage classifier, and Order status table.
+4. **Admin Control Panel (`/admin`):** Dedicated tabs for `Staff & Roles` (add employee + permission toggles), `Catalog CRUD`, `Customers`, `Staff Audit & Copilot Logs`, and `Settings`.
 
 ## 6. Test plan
-| Test / Check | Checks criterion | Where |
+| Check | Checks criterion | Where |
 |---|---|---|
-| `npm run build` (`tsc --noEmit` + Vite production build) | UI-1a, UI-2a | `frontend/` build check |
-| `test_frontend_bundle_contains_no_api_keys` | UI-2a | `tests/test_api.py` |
-| End-to-end role flow verification (Customer signup → Cart → Checkout → Refund Chat → Staff HITL Approve → Admin Audit Log) | UI-3a, UI-4a, UI-5a, UI-6a | Browser / API integration check |
+| `npm run build` inside `frontend/my-app` | UI-1a, UI-2a | Next.js TypeScript & production bundle check |
+| Bundle secret scan (`API_SECRET` / `GROQ_API_KEY` / `SERVICE_ROLE` absent in `.next/static`) | UI-2a | `tests/test_api.py` / build check |
+| BFF proxy + Rate-limit `429` + Role flow (`customer` → `staff` HITL → `admin` audit) | UI-3a, UI-4a, UI-5a, UI-6a | Full-stack verification |
 
 ## 7. Risks
-- **CORS / Proxy mismatch in local dev:** Configure Vite dev server proxy (`/api` → `http://127.0.0.1:8000`) and FastAPI `CORSMiddleware` for `localhost:5173` so API calls work seamlessly without hardcoded ports.
-- **Visual drift into generic SaaS look:** Enforce `tokens.css` variables from `BRANDING.md` in Task 1 before building any page components.
+- **Accidental `NEXT_PUBLIC_` prefix on `API_SECRET`:** Never use `NEXT_PUBLIC_API_SECRET`; keep `API_SECRET` / `API_SECERT` strictly server-side inside `app/api/qb/[...path]/route.ts`.
+- **Next.js 16 async `params` in dynamic route handlers:** In Next.js 15/16, `context.params` in `app/api/qb/[...path]/route.ts` is a `Promise<{ path: string[] }>` — always `await context.params`.
