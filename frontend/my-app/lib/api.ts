@@ -204,10 +204,29 @@ export async function qbApi<T>(
   }
 
   if (!res.ok) {
-    const detail =
-      typeof payload === "object" && payload !== null && "detail" in payload
-        ? String((payload as { detail: unknown }).detail)
-        : `Request failed (${res.status})`;
+    let detail = `Request failed (${res.status})`;
+    if (typeof payload === "object" && payload !== null && "detail" in payload) {
+      const rawDetail = (payload as { detail: unknown }).detail;
+      if (typeof rawDetail === "string") {
+        detail = rawDetail;
+      } else if (Array.isArray(rawDetail)) {
+        detail = rawDetail
+          .map((item) => {
+            if (typeof item === "string") return item;
+            if (typeof item === "object" && item !== null) {
+              const obj = item as { loc?: unknown[]; msg?: string };
+              const field = Array.isArray(obj.loc)
+                ? obj.loc.filter((p) => p !== "body").join(".")
+                : "";
+              return field && obj.msg ? `${field}: ${obj.msg}` : obj.msg || JSON.stringify(item);
+            }
+            return String(item);
+          })
+          .join("; ");
+      } else if (rawDetail !== null && rawDetail !== undefined) {
+        detail = JSON.stringify(rawDetail);
+      }
+    }
     throw new ApiClientError(detail, res.status, retryAfterSeconds);
   }
 

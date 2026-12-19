@@ -29,7 +29,7 @@ _EMAIL_CHECK_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
 
 
 class SupabaseRestMirror:
-    """Best-effort mirror to Supabase PostgREST using SUPABASE_SERVICE_ROLE_KEY."""
+    """Supabase PostgREST repository using server-only SUPABASE_SERVICE_ROLE_KEY."""
 
     def __init__(self, supabase_url: str, service_role_key: str) -> None:
         self.base_url = f"{supabase_url.rstrip('/')}/rest/v1"
@@ -37,20 +37,39 @@ class SupabaseRestMirror:
             "apikey": service_role_key,
             "Authorization": f"Bearer {service_role_key}",
             "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
         }
 
-    def upsert(self, table: str, payload: dict[str, Any]) -> None:
+    def select_all(self, table: str) -> list[dict[str, Any]]:
         try:
-            httpx.post(
+            resp = httpx.get(
+                f"{self.base_url}/{table}",
+                headers=self.headers,
+                params={"select": "*"},
+                timeout=10.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                return data if isinstance(data, list) else []
+            print(f"[Supabase WARN] SELECT {table} failed ({resp.status_code}): {resp.text[:200]}")
+        except Exception as exc:
+            print(f"[Supabase WARN] SELECT {table} error: {exc}")
+        return []
+
+    def upsert(self, table: str, payload: dict[str, Any] | list[dict[str, Any]]) -> bool:
+        try:
+            resp = httpx.post(
                 f"{self.base_url}/{table}",
                 headers=self.headers,
                 json=payload,
-                timeout=2.5,
+                timeout=10.0,
             )
-        except Exception:
-            # Graceful fallback if table hasn't been provisioned in Supabase SQL Editor yet
-            pass
+            if resp.status_code in {200, 201, 204}:
+                return True
+            print(f"[Supabase WARN] UPSERT {table} failed ({resp.status_code}): {resp.text[:200]}")
+        except Exception as exc:
+            print(f"[Supabase WARN] UPSERT {table} error: {exc}")
+        return False
 
 
 class CommerceService:
@@ -68,6 +87,121 @@ class CommerceService:
         self._settings = StoreSettingsModel()
 
         self._seed_defaults()
+        if self.mirror:
+            self._sync_with_supabase()
+
+    def _sync_with_supabase(self) -> None:
+        """Load persisted rows from Supabase, seeding starter data if tables are empty."""
+        assert self.mirror is not None
+
+        # 1. Users (qb_users)
+        sb_users = self.mirror.select_all("qb_users")
+        if sb_users:
+            self._users_by_id.clear()
+            self._users_by_email.clear()
+            for u in sb_users:
+                perms = u.get("permissions") or StaffPermissions().model_dump()
+                user_rec = {
+                    "user_id": u["user_id"],
+                    "name": u["name"],
+                    "email": u["email"],
+                    "phone": u.get("phone", ""),
+                    "area": u.get("area", "Karachi"),
+                    "password_hash": u["password_hash"],
+                    "role": u["role"],
+                    "active": bool(u.get("active", True)),
+                    "permissions": perms,
+                }
+                self._users_by_id[user_rec["user_id"]] = user_rec
+                self._users_by_email[user_rec["email"].lower()] = user_rec
+        else:
+            self.mirror.upsert("qb_users", list(self._users_by_id.values()))
+
+        # 2. Products (qb_products)
+        sb_products = self.mirror.select_all("qb_products")
+        if sb_products:
+            self.store._products = [
+                {
+                    "sku": p["sku"],
+                    "name": p["name"],
+                    "category": p["category"],
+                    "price": int(p["price"]),
+                    "in_stock": bool(p.get("in_stock", True)),
+                }
+                for p in sb_products
+            ]
+            self.store._products_by_sku = {
+                p["sku"].lower(): p for p in self.store._products
+            }
+        else:
+            self.mirror.upsert("qb_products", list(self.store._products))
+
+        # 3. Orders (qb_orders)
+        sb_orders = self.mirror.select_all("qb_orders")
+        if sb_orders:
+            self.store._orders.clear()
+            self._order_owners.clear()
+            for o in sb_orders:
+                raw_order = {
+                    "order_id": o["order_id"],
+                    "customer_name": o["customer_name"],
+                    "phone": o["phone"],
+                    "area": o["area"],
+                    "note": o.get("note", ""),
+                    "status": o["status"],
+                    "placed_on": o["placed_on"],
+                    "delivered_on": o.get("delivered_on"),
+                    "items": list(o.get("items") or []),
+                    "delivery_fee": int(o.get("delivery_fee", 150)),
+                    "total": int(o["total"]),
+                    "payment_method": o.get("payment_method", "cod"),
+                }
+                self.store._orders[raw_order["order_id"]] = raw_order
+                if o.get("user_id"):
+                    self._order_owners[raw_order["order_id"]] = o["user_id"]
+        else:
+            seed_orders = [
+                {
+                    "order_id": o["order_id"],
+                    "user_id": self._order_owners.get(o["order_id"]),
+                    "customer_name": o["customer_name"],
+                    "phone": o["phone"],
+                    "area": o["area"],
+                    "note": o.get("note", ""),
+                    "status": o["status"],
+                    "placed_on": o["placed_on"],
+                    "delivered_on": o.get("delivered_on"),
+                    "items": o.get("items", []),
+                    "delivery_fee": int(o.get("delivery_fee", 150)),
+                    "total": int(o["total"]),
+                    "payment_method": o.get("payment_method", "cod"),
+                }
+                for o in self.store._orders.values()
+            ]
+            if seed_orders:
+                self.mirror.upsert("qb_orders", seed_orders)
+
+        # 4. Settings (qb_settings)
+        sb_settings = self.mirror.select_all("qb_settings")
+        if sb_settings:
+            row = sb_settings[0]
+            self._settings = StoreSettingsModel(
+                free_delivery_threshold=int(row.get("free_delivery_threshold", 5000)),
+                delivery_fee=int(row.get("delivery_fee", 150)),
+                delivery_hours=row.get("delivery_hours", "9:00 AM – 9:00 PM"),
+                support_hours=row.get("support_hours", "9:00 AM – 11:00 PM"),
+                announcement=row.get(
+                    "announcement",
+                    "Same-day delivery on all Fresh items across Karachi.",
+                ),
+            )
+        else:
+            self.mirror.upsert("qb_settings", {"id": 1, **self._settings.model_dump()})
+
+        # 5. Audit Logs (qb_audit_logs)
+        sb_logs = self.mirror.select_all("qb_audit_logs")
+        if sb_logs:
+            self._audit_logs = sorted(sb_logs, key=lambda x: x.get("audit_id", ""))
 
     def _seed_defaults(self) -> None:
         all_perms = {

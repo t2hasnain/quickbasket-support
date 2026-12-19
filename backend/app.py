@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +86,7 @@ def create_app(
 
     enable_sb = (
         bool(settings.supabase_url and settings.supabase_service_role_key)
+        and not bool(os.getenv("PYTEST_CURRENT_TEST"))
         if use_supabase is None
         else use_supabase
     )
