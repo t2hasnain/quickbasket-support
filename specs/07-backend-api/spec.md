@@ -1,7 +1,7 @@
 # Spec: Backend API, Supabase Auth/RBAC, API Secret, Rate Limits & Commerce
 
 - Feature: Bonus 3 + Additional — Secure FastAPI Backend, Supabase Integration, Shared API Secret, Rate Limits, Cart/Checkout & Admin Audit
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 

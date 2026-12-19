@@ -3,3 +3,6 @@ langgraph
 langchain-groq
 python-dotenv
 pytest
+fastapi
+uvicorn
+httpx

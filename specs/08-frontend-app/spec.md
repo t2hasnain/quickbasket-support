@@ -1,7 +1,7 @@
 # Spec: QuickBasket Next.js Frontend (Customer Store, Staff Desk & Admin Panel)
 
 - Feature: Bonus 4 + Additional — Modern Multi-Role Next.js Web App (`frontend/my-app`, `BRANDING.md` compliant)
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 

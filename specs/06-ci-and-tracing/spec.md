@@ -1,7 +1,7 @@
 # Spec: Tracing (LangSmith) and GitHub test check (S8)
 
 - Feature: Bonus 5 & Bonus 6 — LangSmith Tracing & GitHub Actions CI
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 

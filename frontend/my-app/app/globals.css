@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+:root {
+  /* QuickBasket Karachi Design Tokens (BRANDING.md) — Zero purple/neon gradients */
+  --qb-primary: #14532D;
+  --qb-primary-hover: #166534;
+  --qb-primary-soft: #DCFCE7;
+  --qb-accent: #D97706;
+  --qb-accent-soft: #FEF3C7;
+
+  --qb-bg: #FAF9F6;
+  --qb-bg-ops: #F4F5F4;
+  --qb-surface: #FFFFFF;
+  --qb-border: #E5E7EB;
+  --qb-border-strong: #D1D5DB;
+
+  --qb-ink: #111827;
+  --qb-ink-muted: #4B5563;
+  --qb-ink-subtle: #6B7280;
+
+  --qb-success-text: #166534;
+  --qb-success-bg: #DCFCE7;
+  --qb-warn-text: #92400E;
+  --qb-warn-bg: #FEF3C7;
+  --qb-danger-text: #991B1B;
+  --qb-danger-bg: #FEE2E2;
+  --qb-info-text: #1E40AF;
+  --qb-info-bg: #DBEAFE;
+}
+
+@theme inline {
+  --font-display: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: var(--qb-bg);
+  color: var(--qb-ink);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono-id {
+  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp operational primitives */
+.qb-card {
+  background-color: var(--qb-surface);
+  border: 1px solid var(--qb-border);
+  border-radius: 10px;
+}
+
+.qb-input {
+  width: 100%;
+  background-color: var(--qb-surface);
+  border: 1px solid var(--qb-border-strong);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--qb-ink);
+  transition: border-color 120ms ease;
+}
+
+.qb-input:focus {
+  outline: none;
+  border-color: var(--qb-primary);
+  box-shadow: 0 0 0 2px rgba(20, 83, 45, 0.12);
+}
+
+.qb-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background-color: var(--qb-primary);
+  color: #FFFFFF;
+  font-weight: 500;
+  font-size: 0.875rem;
+  border-radius: 6px;
+  padding: 0.5rem 0.95rem;
+  transition: background-color 120ms ease;
+  cursor: pointer;
+}
+
+.qb-btn-primary:hover:not(:disabled) {
+  background-color: var(--qb-primary-hover);
+}
+
+.qb-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.qb-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background-color: var(--qb-surface);
+  color: var(--qb-ink);
+  border: 1px solid var(--qb-border-strong);
+  font-weight: 500;
+  font-size: 0.875rem;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  cursor: pointer;
+}
+
+.qb-btn-secondary:hover:not(:disabled) {
+  background-color: #F3F4F6;
+}
+
+.qb-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qb-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background-color: var(--qb-danger-bg);
+  color: var(--qb-danger-text);
+  border: 1px solid #FCA5A5;
+  font-weight: 500;
+  font-size: 0.875rem;
+  border-radius: 6px;
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+}
+
+.qb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
