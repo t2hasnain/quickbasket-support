@@ -2,18 +2,29 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Minus, Plus, Search, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { Check, Minus, Plus, Search } from "lucide-react";
 import { CustomerShell } from "@/components/Shells";
 import { useAuth } from "@/context/AuthContext";
 import { type Product, type StoreSettings, formatRs, qbApi } from "@/lib/api";
 
-const CATEGORIES: Array<{ id: string; label: string; hint: string }> = [
-  { id: "all", label: "All Items", hint: "Full Karachi catalog" },
-  { id: "fresh", label: "Fresh", hint: "Same-day · 1-day refund window" },
-  { id: "grocery", label: "Grocery", hint: "Next-day · 7-day refund window" },
-  { id: "household", label: "Household", hint: "Next-day · 7-day refund window" },
-  { id: "electronics", label: "Electronics", hint: "Next-day · 7-day fault/damage" },
+const CATEGORY_CARDS: Array<{
+  id: Product["category"];
+  label: string;
+  timing: string;
+  image: string;
+}> = [
+  { id: "fresh", label: "Fresh Produce & Dairy", timing: "Same-day · 1-day refund", image: "/images/fresh.jpg" },
+  { id: "grocery", label: "Grocery & Staples", timing: "Next-day · 7-day refund", image: "/images/grocery.jpg" },
+  { id: "household", label: "Household Care", timing: "Next-day · 7-day refund", image: "/images/household.jpg" },
+  { id: "electronics", label: "Home Appliances", timing: "Next-day · 7-day warranty", image: "/images/electronics.jpg" },
 ];
+
+const CATEGORY_IMAGES: Record<Product["category"], string> = {
+  fresh: "/images/fresh.jpg",
+  grocery: "/images/grocery.jpg",
+  household: "/images/household.jpg",
+  electronics: "/images/electronics.jpg",
+};
 
 export default function CustomerStorefrontPage() {
   const router = useRouter();
@@ -50,6 +61,14 @@ export default function CustomerStorefrontPage() {
       active = false;
     };
   }, []);
+
+  const countsByCategory = useMemo(() => {
+    const counts: Record<string, number> = { fresh: 0, grocery: 0, household: 0, electronics: 0 };
+    for (const p of products) {
+      counts[p.category] = (counts[p.category] || 0) + 1;
+    }
+    return counts;
+  }, [products]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -95,66 +114,97 @@ export default function CustomerStorefrontPage() {
   return (
     <CustomerShell announcement={settings?.announcement}>
       <div className="space-y-6">
-        {/* Compact Karachi Storefront Header & Policy Strip (No stock hero bloat) */}
-        <section className="qb-card p-5 bg-white flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="font-display font-bold text-xl sm:text-2xl text-[#111827]">
-              Karachi Daily Essentials & Fresh Market
+        {/* Market Header + Search */}
+        <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5E7EB] pb-5">
+          <div>
+            <p className="text-[11px] font-mono-id uppercase tracking-wider text-[#14532D] font-semibold">
+              Karachi Dispatch · {settings?.delivery_hours || "9:00 AM – 9:00 PM"}
+            </p>
+            <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#111827] mt-1">
+              Shop Groceries & Essentials
             </h1>
-            <p className="text-xs sm:text-sm text-[#4B5563]">
-              Fresh milk, produce, basmati rice, household supplies, and home appliances — delivered across Karachi.
+            <p className="text-xs sm:text-sm text-[#4B5563] mt-1">
+              Free delivery on baskets {formatRs(settings?.free_delivery_threshold ?? 5000)} or more · Cash or Card on delivery.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="qb-badge bg-[#DCFCE7] text-[#166534]">
-              <Truck className="w-3.5 h-3.5" />
-              Free delivery ≥ {formatRs(settings?.free_delivery_threshold ?? 5000)}
-            </span>
-            <span className="qb-badge bg-[#FEF3C7] text-[#92400E]">
-              <Sparkles className="w-3.5 h-3.5" />
-              Fresh arrives same-day
-            </span>
-            <span className="qb-badge bg-[#F3F4F6] text-[#374151]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#14532D]" />
-              Transparent refund policy
-            </span>
-          </div>
-        </section>
 
-        {/* Search & Category Filter Bar */}
-        <section className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            {CATEGORIES.map((cat) => {
-              const active = category === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategory(cat.id)}
-                  title={cat.hint}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#14532D] text-white border-[#14532D]"
-                      : "bg-white text-[#374151] border-[#D1D5DB] hover:bg-[#F3F4F6]"
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full md:w-80">
             <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name or SKU (e.g. milk, E-401)"
-              className="qb-input pl-9"
+              placeholder="Search items or SKU (milk, rice, E-401)..."
+              className="qb-input pl-9 bg-white"
             />
           </div>
         </section>
+
+        {/* Visual Department Strip (Real Category Photography) */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {CATEGORY_CARDS.map((cat) => {
+            const isActive = category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategory(isActive ? "all" : cat.id)}
+                className={`group text-left rounded-[10px] overflow-hidden border transition-all bg-white cursor-pointer ${
+                  isActive
+                    ? "border-[#14532D] ring-2 ring-[#14532D]/20"
+                    : "border-[#E5E7EB] hover:border-[#9CA3AF]"
+                }`}
+              >
+                <div className="relative h-28 sm:h-32 w-full overflow-hidden bg-[#F4F5F4]">
+                  <img
+                    src={cat.image}
+                    alt={cat.label}
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
+                  <div className="absolute bottom-2.5 left-3 right-3 flex items-end justify-between text-white">
+                    <div>
+                      <p className="font-display font-semibold text-xs sm:text-sm leading-tight">
+                        {cat.label}
+                      </p>
+                      <p className="text-[11px] text-white/85 mt-0.5">{cat.timing}</p>
+                    </div>
+                    <span className="font-mono-id text-[11px] bg-black/45 px-1.5 py-0.5 rounded tabular-nums">
+                      {countsByCategory[cat.id] || 0}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </section>
+
+        {/* Filter Status Bar */}
+        <div className="flex items-center justify-between text-xs text-[#4B5563]">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-[#111827]">
+              Showing {filtered.length} {filtered.length === 1 ? "item" : "items"}
+            </span>
+            {category !== "all" && (
+              <button
+                type="button"
+                onClick={() => setCategory("all")}
+                className="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#14532D] font-medium cursor-pointer"
+              >
+                {category} ×
+              </button>
+            )}
+          </div>
+          {category !== "all" && (
+            <button
+              type="button"
+              onClick={() => setCategory("all")}
+              className="text-[#14532D] font-medium hover:underline cursor-pointer"
+            >
+              Show all categories
+            </button>
+          )}
+        </div>
 
         {/* Product Grid */}
         {error ? (
@@ -164,14 +214,14 @@ export default function CustomerStorefrontPage() {
         ) : loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, idx) => (
-              <div key={idx} className="qb-card p-4 h-44 animate-pulse bg-white" />
+              <div key={idx} className="qb-card p-4 h-52 animate-pulse bg-white" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="qb-card p-10 text-center space-y-2">
+          <div className="qb-card p-10 text-center space-y-2 bg-white">
             <p className="text-sm font-semibold text-[#111827]">No matching products</p>
             <p className="text-xs text-[#6B7280]">
-              Try clearing your search or switching category tabs.
+              Try clearing your search or switching department filters.
             </p>
           </div>
         ) : (
@@ -183,39 +233,50 @@ export default function CustomerStorefrontPage() {
               return (
                 <article
                   key={prod.sku}
-                  className="qb-card p-4 flex flex-col justify-between gap-4 bg-white hover:border-[#9CA3AF] transition-colors"
+                  className="qb-card overflow-hidden flex flex-col justify-between bg-white hover:border-[#9CA3AF] transition-colors"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-id text-xs text-[#6B7280]">{prod.sku}</span>
-                      <div className="flex items-center gap-1.5">
-                        {prod.category === "fresh" && (
-                          <span className="qb-badge bg-[#FEF3C7] text-[#92400E]">
-                            Same-day
-                          </span>
-                        )}
+                  <div>
+                    <div className="relative h-28 bg-[#FAF9F6] border-b border-[#E5E7EB] overflow-hidden">
+                      <img
+                        src={CATEGORY_IMAGES[prod.category]}
+                        alt={prod.name}
+                        className="w-full h-full object-cover opacity-90"
+                      />
+                      <span className="absolute top-2 left-2 font-mono-id text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/95 text-[#374151] border border-[#E5E7EB]">
+                        {prod.sku}
+                      </span>
+                      {prod.category === "fresh" && (
+                        <span className="absolute top-2 right-2 text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]">
+                          Same-day
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] uppercase tracking-wide font-medium text-[#6B7280]">
+                          {prod.category}
+                        </span>
                         <span
-                          className={`qb-badge ${
-                            prod.in_stock
-                              ? "bg-[#DCFCE7] text-[#166534]"
-                              : "bg-[#FEE2E2] text-[#991B1B]"
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                            prod.in_stock ? "text-[#166534]" : "text-[#991B1B]"
                           }`}
                         >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              prod.in_stock ? "bg-[#166534]" : "bg-[#991B1B]"
+                            }`}
+                          />
                           {prod.in_stock ? "In Stock" : "Out of Stock"}
                         </span>
                       </div>
+                      <h2 className="font-display font-semibold text-sm text-[#111827] leading-snug">
+                        {prod.name}
+                      </h2>
                     </div>
-
-                    <h2 className="font-display font-semibold text-sm text-[#111827] leading-snug">
-                      {prod.name}
-                    </h2>
-                    <p className="text-[11px] text-[#6B7280] capitalize">
-                      {prod.category} ·{" "}
-                      {prod.category === "fresh" ? "1-day refund window" : "7-day refund window"}
-                    </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
+                  <div className="px-4 py-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2 bg-[#FAF9F6]/50">
                     <span className="font-display font-bold text-base text-[#111827] tabular-nums">
                       {formatRs(prod.price)}
                     </span>

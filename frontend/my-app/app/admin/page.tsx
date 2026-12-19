@@ -242,16 +242,43 @@ export default function AdminPanelPage() {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
     >
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => void loadAdminData()}
-            className="qb-btn-secondary text-xs py-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh Data
-          </button>
+      <div className="space-y-5">
+        {/* Admin KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Team Accounts</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#111827] mt-1">
+              {staffList.length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Catalog SKUs</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#14532D] mt-1">
+              {products.length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Customers</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#111827] mt-1">
+              {customers.length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Audit Events</p>
+              <p className="font-display font-bold text-2xl tabular-nums text-[#111827] mt-1">
+                {auditLogs.length}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAdminData()}
+              className="qb-btn-secondary text-xs py-1.5 px-2.5"
+              title="Refresh Data"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {error && (

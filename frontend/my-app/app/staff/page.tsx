@@ -218,6 +218,22 @@ export default function StaffDeskPage() {
     }
   }
 
+  async function handleResolveTicket(ticketId: string) {
+    setBusyId(ticketId);
+    setError(null);
+    try {
+      await qbApi(`/tickets/${encodeURIComponent(ticketId)}/resolve`, {
+        method: "PATCH",
+      });
+      setLastDecisionNote(`Ticket ${ticketId} marked as solved.`);
+      await loadWorkspace();
+    } catch (err) {
+      if (err instanceof ApiClientError) setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <OpsShell
       roleLabel="STAFF DESK"
@@ -227,16 +243,43 @@ export default function StaffDeskPage() {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
     >
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => void loadWorkspace()}
-            className="qb-btn-secondary text-xs py-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh Queue
-          </button>
+      <div className="space-y-5">
+        {/* Operational KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Pending Refunds</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#92400E] mt-1">
+              {pendingRefunds.length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Open Tickets</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#111827] mt-1">
+              {tickets.filter((t) => t.status !== "solved").length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white">
+            <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Active Orders</p>
+            <p className="font-display font-bold text-2xl tabular-nums text-[#111827] mt-1">
+              {orders.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length}
+            </p>
+          </div>
+          <div className="qb-card p-3.5 bg-white flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-[#6B7280] uppercase tracking-wide">Issued Refunds</p>
+              <p className="font-display font-bold text-2xl tabular-nums text-[#166534] mt-1">
+                {issuedRefunds.length}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadWorkspace()}
+              className="qb-btn-secondary text-xs py-1.5 px-2.5"
+              title="Refresh Queue"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -452,7 +495,7 @@ export default function StaffDeskPage() {
             <section className="qb-card overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF9F6]">
                 <h2 className="font-display font-semibold text-xs uppercase tracking-wider text-[#4B5563]">
-                  Open Support Tickets ({tickets.length})
+                  Support Tickets ({tickets.length})
                 </h2>
               </div>
               {tickets.length === 0 ? (
@@ -465,31 +508,67 @@ export default function StaffDeskPage() {
                       <th className="p-3 font-medium">Priority</th>
                       <th className="p-3 font-medium">Category</th>
                       <th className="p-3 font-medium">Order</th>
+                      <th className="p-3 font-medium">Created By</th>
                       <th className="p-3 font-medium">Summary</th>
+                      <th className="p-3 font-medium">Status</th>
+                      <th className="p-3 font-medium text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E7EB]">
-                    {tickets.map((t) => (
-                      <tr key={t.ticket_id}>
-                        <td className="p-3 font-mono-id font-semibold">{t.ticket_id}</td>
-                        <td className="p-3">
-                          <span
-                            className={`qb-badge capitalize ${
-                              t.priority === "urgent"
-                                ? "bg-[#FEE2E2] text-[#991B1B]"
-                                : t.priority === "high"
-                                ? "bg-[#FEF3C7] text-[#92400E]"
-                                : "bg-[#DBEAFE] text-[#1E40AF]"
-                            }`}
-                          >
-                            {t.priority}
-                          </span>
-                        </td>
-                        <td className="p-3">{t.category}</td>
-                        <td className="p-3 font-mono-id">{t.order_id || "—"}</td>
-                        <td className="p-3 text-[#111827]">{t.summary}</td>
-                      </tr>
-                    ))}
+                    {tickets.map((t) => {
+                      const isSolved = t.status === "solved";
+                      return (
+                        <tr key={t.ticket_id} className="hover:bg-[#FAF9F6]">
+                          <td className="p-3 font-mono-id font-semibold">{t.ticket_id}</td>
+                          <td className="p-3">
+                            <span
+                              className={`qb-badge capitalize ${
+                                t.priority === "urgent"
+                                  ? "bg-[#FEE2E2] text-[#991B1B]"
+                                  : t.priority === "high"
+                                  ? "bg-[#FEF3C7] text-[#92400E]"
+                                  : "bg-[#DBEAFE] text-[#1E40AF]"
+                              }`}
+                            >
+                              {t.priority}
+                            </span>
+                          </td>
+                          <td className="p-3">{t.category}</td>
+                          <td className="p-3 font-mono-id">{t.order_id || "—"}</td>
+                          <td className="p-3 text-[#4B5563]">
+                            {t.created_by_email || "copilot"}
+                          </td>
+                          <td className="p-3 text-[#111827]">{t.summary}</td>
+                          <td className="p-3">
+                            <span
+                              className={`qb-badge capitalize ${
+                                isSolved
+                                  ? "bg-[#DCFCE7] text-[#166534]"
+                                  : "bg-[#FEF3C7] text-[#92400E]"
+                              }`}
+                            >
+                              {t.status || "open"}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right">
+                            {isSolved ? (
+                              <span className="text-[11px] text-[#6B7280]">
+                                {t.resolved_by || "Resolved"}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === t.ticket_id}
+                                onClick={() => void handleResolveTicket(t.ticket_id)}
+                                className="qb-btn-secondary py-1 px-2.5 text-[11px]"
+                              >
+                                Mark Solved
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}

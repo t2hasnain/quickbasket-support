@@ -293,7 +293,7 @@ export function OpsShell({
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#E5E7EB] space-y-2">
+        <div className="p-3 border-t border-[#E5E7EB] space-y-2 pb-12">
           {user?.role === "admin" && roleLabel === "STAFF DESK" && (
             <Link href="/admin" className="qb-btn-secondary w-full text-xs py-1.5">
               Switch to Admin Panel
@@ -308,11 +308,21 @@ export function OpsShell({
             <StoreIcon className="w-3.5 h-3.5" />
             Customer Storefront
           </Link>
+        </div>
+      </aside>
+
+      {/* Main Content Workspace */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="bg-white border-b border-[#E5E7EB] px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display font-bold text-lg text-[#111827] leading-tight">{title}</h1>
+            <p className="text-xs text-[#4B5563] mt-0.5">{subtitle}</p>
+          </div>
           {user && (
-            <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold truncate">{user.name}</p>
-                <p className="text-[11px] text-[#6B7280] truncate">{user.email}</p>
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <p className="text-xs font-semibold text-[#111827] leading-tight">{user.name}</p>
+                <p className="text-[11px] text-[#6B7280]">{user.email}</p>
               </div>
               <button
                 type="button"
@@ -320,21 +330,14 @@ export function OpsShell({
                   logout();
                   router.push("/login");
                 }}
-                className="p-1.5 rounded text-[#4B5563] hover:bg-[#FEE2E2] hover:text-[#991B1B]"
+                className="qb-btn-secondary py-1.5 px-2.5 text-xs"
                 title="Sign out"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign out</span>
               </button>
             </div>
           )}
-        </div>
-      </aside>
-
-      {/* Main Content Workspace */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-[#E5E7EB] px-6 py-4">
-          <h1 className="font-display font-bold text-lg text-[#111827]">{title}</h1>
-          <p className="text-xs text-[#4B5563] mt-0.5">{subtitle}</p>
         </header>
         <main className="p-6 flex-1 overflow-x-auto">{children}</main>
       </div>

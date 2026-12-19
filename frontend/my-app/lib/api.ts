@@ -97,6 +97,9 @@ export interface TicketRecord {
   category: string;
   priority: "low" | "normal" | "high" | "urgent";
   order_id: string | null;
+  status?: "open" | "solved";
+  created_by_email?: string;
+  resolved_by?: string | null;
 }
 
 export interface RefundRecord {
