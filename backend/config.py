@@ -33,7 +33,7 @@ class BackendSettings:
 def get_backend_settings(api_secret_override: str | None = None) -> BackendSettings:
     """Resolve backend security, Supabase, and store settings from environment."""
     load_backend_env()
-    env_secret = (os.getenv("API_SECRET") or os.getenv("API_SECERT") or "").strip()
+    env_secret = (os.getenv("API_SECRET") or os.getenv("API_SECERT") or "").strip().strip('"').strip("'")
     resolved_secret = api_secret_override if api_secret_override is not None else env_secret
     signing_secret = resolved_secret or "qb-dev-local-token-signing-key-2026"
     return BackendSettings(

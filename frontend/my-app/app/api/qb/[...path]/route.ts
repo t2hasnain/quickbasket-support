@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 function resolveServerApiSecret(): string {
-  const fromEnv = (process.env.API_SECRET || process.env.API_SECERT || "").trim();
+  const raw = (process.env.API_SECRET || process.env.API_SECERT || "").trim();
+  const fromEnv = raw.replace(/^["']|["']$/g, "").trim();
   if (fromEnv) return fromEnv;
 
   // Local dev convenience (server-only, never sent to client): read ../../backend/.env if not duplicated in .env.local
@@ -34,7 +35,19 @@ async function proxyToFastApi(
   context: { params: Promise<{ path: string[] }> }
 ): Promise<NextResponse> {
   const { path: segments } = await context.params;
-  const backendBase = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+  let rawBase = (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.FASTAPI_URL ||
+    "http://127.0.0.1:8000"
+  )
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\/+$/, "");
+  if (rawBase && !rawBase.startsWith("http://") && !rawBase.startsWith("https://")) {
+    rawBase = `https://${rawBase}`;
+  }
+  const backendBase = rawBase;
   const targetPath = segments.join("/");
   const search = req.nextUrl.search || "";
   const url = `${backendBase}/${targetPath}${search}`;
@@ -86,9 +99,10 @@ async function proxyToFastApi(
       status: upstream.status,
       headers: resHeaders,
     });
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Network error";
     return NextResponse.json(
-      { detail: "QuickBasket FastAPI backend is unreachable. Start uvicorn on port 8000." },
+      { detail: `QuickBasket backend unreachable at ${backendBase} (${reason}).` },
       { status: 502 }
     );
   }

@@ -48,9 +48,10 @@ export default function CustomerStorefrontPage() {
         if (!active) return;
         setProducts(data.products);
         setSettings(data.settings);
-      } catch {
+      } catch (err) {
         if (active) {
-          setError("Could not load store catalog. Ensure FastAPI backend is running on port 8000.");
+          const msg = err instanceof Error ? err.message : "Could not load store catalog.";
+          setError(msg);
         }
       } finally {
         if (active) setLoading(false);
