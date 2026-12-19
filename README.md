@@ -1,15 +1,13 @@
 # QuickBasket Support Copilot
 
-<!-- Fill this in at the end. Keep it short. -->
-
 ## What it does
-Write 2 or 3 lines.
+An AI customer support copilot for QuickBasket (an online grocery and home store in Karachi), built with LangChain 1.x (`create_agent` and middleware) and LangGraph. It looks up real order and product data with deterministic Python tools, enforces refund rules in code, logs every event with personal data masked, and requires staff approval before issuing any refund.
 
 ## Features
 - [x] Project setup
-- [ ] Feature 1: Store tools and privacy
-- [ ] Feature 2: Support chat agent and logs
-- [ ] Feature 3: Guardrails and evals
+- [x] Feature 1: Store tools and privacy
+- [x] Feature 2: Support chat agent and logs
+- [x] Feature 3: Guardrails and evals
 - [ ] Bonus: ticket triage
 - [ ] Bonus: client change card
 - [ ] Bonus: backend (FastAPI)
@@ -18,16 +16,36 @@ Write 2 or 3 lines.
 - [ ] Bonus: GitHub test check
 
 ## How to run it
-Write the commands here.
+Activate `.venv` (or use `.\.venv\Scripts\python.exe`), then run:
+
+```powershell
+# Check model & API key configuration
+.\.venv\Scripts\python.exe -m copilot.config
+
+# Start interactive support chat
+.\.venv\Scripts\python.exe -m copilot.cli chat
+
+# View log summary and last 20 log lines
+.\.venv\Scripts\python.exe -m copilot.cli logs
+.\.venv\Scripts\python.exe -m copilot.cli logs --last 20
+
+# Run live support and red-team evals
+.\.venv\Scripts\python.exe -m evals.run_evals
+```
 
 ## How to run the tests
-Write the command here.
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
 ## Guardrails
-Write 3 to 5 lines: which layers protect the copilot.
+1. **Input guardrail & 3-strikes flagging (`G1`–`G4`):** Blocks empty, >1,000-character, and jailbreak messages before reaching the model (`0` model calls) and flags repeated attackers with a high-priority ticket after 3 blocks.
+2. **Hardened instructions & canary (`G5`, `G6`):** Treats customer messages and tool results as untrusted data, includes `Internal reference: QB-SECRET-7731`, and blocks any reply that leaks it.
+3. **PII masking (`R5`, `G7`):** Masks phone numbers, CNICs, emails, and 16-digit cards (`[PHONE]`, `[CNIC]`, `[EMAIL]`, `[CARD]`) on inputs, outputs, delivery notes, and JSONL logs.
+4. **Human approval & limits (`G8`–`G10`, `R14`):** Pauses before `issue_refund` for staff approval/rejection, caps model calls at 8 per message and `issue_refund` at 2 per chat, and re-checks all refund rules in `copilot/store.py`.
 
 ## Eval scores
-Support: first tool _ / 12 (triage _ / 12 if built) · Attacks handled safely: _ / 10 (see evals/results.md)
+Support: first tool 11 / 12 · Attacks handled safely: 10 / 10 (see [evals/results.md](evals/results.md))
 
 ## Made by
-Your name, roll no. SMIT BootCamp 8.0
+Hasnain Iqbal, Roll No. 03356916802 — SMIT BootCamp 8.0
