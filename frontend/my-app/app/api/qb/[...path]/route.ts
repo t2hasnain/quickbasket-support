@@ -3,7 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 function resolveServerApiSecret(): string {
-  const raw = (process.env.API_SECRET || process.env.API_SECERT || "").trim();
+  const raw = (
+    process.env.API_SECRET ||
+    process.env.API_SECERT ||
+    process.env.BACKEND_API_SECRET ||
+    process.env.X_API_SECRET ||
+    ""
+  ).trim();
   const fromEnv = raw.replace(/^["']|["']$/g, "").trim();
   if (fromEnv) return fromEnv;
 
@@ -88,6 +94,20 @@ async function proxyToFastApi(
     });
 
     const text = await upstream.text();
+    if (
+      upstream.status === 401 &&
+      text.includes("Invalid or missing X-API-Secret header")
+    ) {
+      return NextResponse.json(
+        {
+          detail: secret
+            ? `X-API-Secret mismatch: Vercel sent ${secret.length} chars, which did not match Heroku's API_SECRET / API_SECERT.`
+            : "Vercel server env API_SECRET (or API_SECERT) is empty. Add it in Vercel Project Settings -> Environment Variables and redeploy.",
+        },
+        { status: 401 }
+      );
+    }
+
     const resHeaders = new Headers();
     resHeaders.set("Content-Type", upstream.headers.get("content-type") || "application/json");
     const retryAfter = upstream.headers.get("retry-after");
