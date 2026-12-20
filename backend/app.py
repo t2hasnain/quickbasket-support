@@ -299,7 +299,12 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "store_today": settings.store_today}
+        return {
+            "ok": True,
+            "store_today": settings.store_today,
+            "secret_configured": bool(settings.api_secret),
+            "secret_length": len(settings.api_secret),
+        }
 
     # --- Auth Endpoints (Rate-Limited) ---
     @app.post(
