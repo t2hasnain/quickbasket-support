@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
 from backend.auth import issue_token, verify_token
@@ -148,14 +148,21 @@ class ScopedStore:
 
 
 def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
-    """Extract final reply, pending HITL refund actions, and tools used from an agent run."""
+    """Extract final reply, pending HITL refund actions, and tools used in the latest turn."""
+    messages = result.get("messages", [])
+    last_human_idx = -1
+    for idx, msg in enumerate(messages):
+        if isinstance(msg, HumanMessage):
+            last_human_idx = idx
+    turn_messages = messages[last_human_idx + 1 :] if last_human_idx >= 0 else messages
+
     final_reply = ""
     tools_used: list[str] = []
-    for msg in result.get("messages", []):
+    for msg in turn_messages:
         if isinstance(msg, AIMessage):
             for tc in getattr(msg, "tool_calls", []) or []:
                 name = tc.get("name")
-                if name:
+                if name and str(name) not in tools_used:
                     tools_used.append(str(name))
             if msg.content:
                 final_reply = str(msg.content)
