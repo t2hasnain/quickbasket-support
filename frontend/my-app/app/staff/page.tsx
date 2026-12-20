@@ -372,7 +372,7 @@ export default function StaffDeskPage() {
               )}
             </section>
 
-            <section className="qb-card overflow-hidden">
+            <section className="qb-card overflow-x-auto">
               <div className="px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF9F6]">
                 <h2 className="font-display font-semibold text-xs uppercase tracking-wider text-[#4B5563]">
                   Issued Refunds Ledger ({issuedRefunds.length})
@@ -492,7 +492,7 @@ export default function StaffDeskPage() {
               )}
             </section>
 
-            <section className="qb-card overflow-hidden">
+            <section className="qb-card overflow-x-auto">
               <div className="px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF9F6]">
                 <h2 className="font-display font-semibold text-xs uppercase tracking-wider text-[#4B5563]">
                   Support Tickets ({tickets.length})
@@ -578,7 +578,7 @@ export default function StaffDeskPage() {
 
         {/* TAB 3: ORDERS */}
         {activeTab === "orders" && canOrders && (
-          <section className="qb-card overflow-hidden">
+          <section className="qb-card overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left border-b border-[#E5E7EB] bg-[#FAF9F6] text-[#6B7280]">
@@ -632,7 +632,7 @@ export default function StaffDeskPage() {
 
         {/* TAB 4: STOCK */}
         {activeTab === "stock" && canProducts && (
-          <section className="qb-card overflow-hidden">
+          <section className="qb-card overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left border-b border-[#E5E7EB] bg-[#FAF9F6] text-[#6B7280]">

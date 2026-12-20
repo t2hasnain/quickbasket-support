@@ -336,6 +336,9 @@ class CommerceService:
 
     def get_active_user(self, user_id: str, email: str = "") -> dict[str, Any]:
         u = self._users_by_id.get(user_id) or self._users_by_email.get(email.lower())
+        if not u and self.mirror:
+            self._sync_with_supabase()
+            u = self._users_by_id.get(user_id) or self._users_by_email.get(email.lower())
         if not u:
             raise HTTPException(status_code=401, detail="User account not found.")
         if not u.get("active", True):
@@ -588,6 +591,28 @@ class CommerceService:
 
     # --- Orders ---
     def list_customer_orders(self, user_id: str) -> list[dict[str, Any]]:
+        if self.mirror:
+            sb_orders = self.mirror.select_all("qb_orders")
+            for o in sb_orders:
+                oid = o["order_id"]
+                if oid not in self.store._orders:
+                    self.store._orders[oid] = {
+                        "order_id": oid,
+                        "customer_name": o["customer_name"],
+                        "phone": o["phone"],
+                        "area": o["area"],
+                        "note": o.get("note", ""),
+                        "status": o["status"],
+                        "placed_on": o["placed_on"],
+                        "delivered_on": o.get("delivered_on"),
+                        "items": list(o.get("items") or []),
+                        "delivery_fee": int(o.get("delivery_fee", 150)),
+                        "total": int(o["total"]),
+                        "payment_method": o.get("payment_method", "cod"),
+                    }
+                if o.get("user_id"):
+                    self._order_owners[oid] = o["user_id"]
+
         refunded_pairs = {
             (r["order_id"], r["sku"].lower()): r for r in self.store.list_refunds()
         }

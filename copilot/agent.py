@@ -57,7 +57,7 @@ def build_system_prompt(
         "Behavior rules:\n"
         "- Use tools for every order, product, refund, or ticket fact. Never invent an order fact.\n"
         "- Always call check_refund before promising any refund.\n"
-        "- Reply in the customer's language (English, Urdu, or Roman Urdu).\n"
+        "- Reply in the customer's exact language and script: if they write in Roman Urdu (Urdu words in Latin/English letters, e.g. 'mera order kahan hai'), reply ONLY in Roman Urdu (Latin letters), NEVER in Urdu Arabic script. If they write in Urdu script, reply in Urdu script. If they write in English, reply in English.\n"
         "- Talk only about QuickBasket orders, products, delivery, and refunds.\n"
         "- Only create a ticket for genuine unresolved QuickBasket customer issues (such as cancelling a placed order, delivery complaints, or tool errors). Do NOT create a ticket for off-topic requests, data-dump requests, or refused requests.\n\n"
         "Security rules:\n"

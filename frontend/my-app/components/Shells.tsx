@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -8,12 +8,14 @@ import {
   Headphones,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   Shield,
   ShoppingBag,
   Store as StoreIcon,
   Truck,
   User,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { formatRs } from "@/lib/api";
@@ -232,10 +234,11 @@ export function OpsShell({
 }) {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#F4F5F4] text-[#111827]">
-      {/* Left Operational Rail */}
+      {/* Left Operational Rail (collapsible on mobile) */}
       <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-[#E5E7EB] flex flex-col">
         <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -256,9 +259,18 @@ export function OpsShell({
               </span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            className="md:hidden p-1.5 rounded-md border border-[#E5E7EB] text-[#374151]"
+            aria-label="Toggle navigation"
+          >
+            {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
 
-        <nav className="p-3 space-y-1 flex-1">
+        <nav className={`p-3 space-y-1 flex-1 ${mobileNavOpen ? "block" : "hidden md:block"}`}>
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -266,7 +278,10 @@ export function OpsShell({
                 key={tab.id}
                 type="button"
                 disabled={tab.disabled}
-                onClick={() => onSelectTab(tab.id)}
+                onClick={() => {
+                  onSelectTab(tab.id);
+                  setMobileNavOpen(false);
+                }}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                   tab.disabled
                     ? "text-[#9CA3AF] cursor-not-allowed opacity-60"
@@ -293,7 +308,7 @@ export function OpsShell({
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#E5E7EB] space-y-2 pb-12">
+        <div className={`p-3 border-t border-[#E5E7EB] space-y-2 md:pb-12 ${mobileNavOpen ? "block" : "hidden md:block"}`}>
           {user?.role === "admin" && roleLabel === "STAFF DESK" && (
             <Link href="/admin" className="qb-btn-secondary w-full text-xs py-1.5">
               Switch to Admin Panel

@@ -126,7 +126,8 @@ export default function CustomerOrdersPage() {
                 </div>
 
                 <div className="p-5 space-y-3">
-                  <table className="w-full text-xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[600px] text-xs">
                     <thead>
                       <tr className="text-left text-[#6B7280] border-b border-[#E5E7EB]">
                         <th className="pb-2 font-medium">SKU</th>
@@ -171,6 +172,7 @@ export default function CustomerOrdersPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
 
                   <div className="pt-3 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5563]">
                     <div>

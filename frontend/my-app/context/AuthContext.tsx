@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
+  ApiClientError,
   type CartState,
   type UserPublic,
   getStoredToken,
@@ -67,11 +68,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(me);
         const c = await qbApi<CartState>("/cart");
         if (active) setCart(c);
-      } catch {
-        setStoredToken(null);
-        if (active) {
-          setUser(null);
-          setCart(EMPTY_CART);
+      } catch (err) {
+        // Only log out on real 401/403 auth rejection — never on transient 502/network hiccups
+        if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+          setStoredToken(null);
+          if (active) {
+            setUser(null);
+            setCart(EMPTY_CART);
+          }
         }
       } finally {
         if (active) setLoading(false);

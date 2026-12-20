@@ -363,7 +363,7 @@ export default function AdminPanelPage() {
               </form>
             </section>
 
-            <section className="qb-card overflow-hidden">
+            <section className="qb-card overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left border-b border-[#E5E7EB] bg-[#FAF9F6] text-[#6B7280]">
@@ -506,7 +506,7 @@ export default function AdminPanelPage() {
               </form>
             </section>
 
-            <section className="qb-card overflow-hidden">
+            <section className="qb-card overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left border-b border-[#E5E7EB] bg-[#FAF9F6] text-[#6B7280]">
@@ -575,7 +575,7 @@ export default function AdminPanelPage() {
 
         {/* TAB 3: CUSTOMERS */}
         {activeTab === "customers" && (
-          <section className="qb-card overflow-hidden">
+          <section className="qb-card overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left border-b border-[#E5E7EB] bg-[#FAF9F6] text-[#6B7280]">
@@ -626,7 +626,7 @@ export default function AdminPanelPage() {
               </section>
             )}
 
-            <section className="qb-card overflow-hidden">
+            <section className="qb-card overflow-x-auto">
               <div className="px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF9F6]">
                 <h2 className="font-display font-semibold text-xs uppercase tracking-wider text-[#4B5563]">
                   Immutable Staff & Admin Action Audit Log ({auditLogs.length})
