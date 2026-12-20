@@ -66,9 +66,17 @@ function SupportCopilotInner() {
     setInput("");
 
     try {
+      const historyPayload = turns.slice(-20).map((t) => ({
+        role: t.role,
+        content: t.text,
+      }));
       const res = await qbApi<ChatApiResponse>("/chat", {
         method: "POST",
-        body: JSON.stringify({ thread_id: threadId, message: messageText }),
+        body: JSON.stringify({
+          thread_id: threadId,
+          message: messageText,
+          history: historyPayload,
+        }),
       });
       const aiTurn: ChatTurn = {
         id: `a-${Date.now()}`,

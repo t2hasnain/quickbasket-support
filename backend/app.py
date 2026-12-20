@@ -404,9 +404,24 @@ def create_app(
         limiter.check_and_record("chat", subject, limit=12, window_s=60.0)
 
         _, agent = _get_model_and_agent(user)
+        cfg = {"configurable": {"thread_id": req.thread_id}}
+
+        input_messages: list[dict[str, str]] = []
+        if req.history:
+            try:
+                existing_state = agent.get_state(cfg)
+                has_prior = bool(existing_state and existing_state.values.get("messages"))
+            except Exception:
+                has_prior = False
+            if not has_prior:
+                for turn in req.history[-20:]:
+                    if turn.content.strip():
+                        input_messages.append({"role": turn.role, "content": turn.content})
+
+        input_messages.append({"role": "user", "content": req.message})
         result = agent.invoke(
-            {"messages": [{"role": "user", "content": req.message}]},
-            config={"configurable": {"thread_id": req.thread_id}},
+            {"messages": input_messages},
+            config=cfg,
         )
         reply, pending, tools_used = _extract_agent_turn(result)
 
