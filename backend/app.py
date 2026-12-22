@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 
 from backend.auth import issue_token, verify_token
@@ -38,7 +38,8 @@ from backend.security import (
 )
 from backend.service import CommerceService, SupabaseRestMirror
 from copilot.agent import build_agent
-from copilot.config import get_model
+from copilot.config import get_embeddings, get_model, get_vector_client
+from copilot.knowledge import HelpSearch
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store, normalize_order_id
 from copilot.triage import triage_message
@@ -158,6 +159,7 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
 
     final_reply = ""
     tools_used: list[str] = []
+    sources: list[str] = []
     for msg in turn_messages:
         if isinstance(msg, AIMessage):
             for tc in getattr(msg, "tool_calls", []) or []:
@@ -166,6 +168,17 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
                     tools_used.append(str(name))
             if msg.content:
                 final_reply = str(msg.content)
+        elif isinstance(msg, ToolMessage) and msg.name == "search_help":
+            try:
+                import json as _json
+
+                payload = _json.loads(str(msg.content))
+                for item in payload.get("results", []):
+                    src = item.get("source")
+                    if src and src not in sources:
+                        sources.append(src)
+            except Exception:
+                pass
 
     pending: list[dict[str, Any]] = []
     for intr in result.get("__interrupt__", []) or []:
@@ -178,7 +191,7 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
                     "args": req.get("args", {}),
                 }
             )
-    return final_reply, pending, tools_used
+    return final_reply, pending, tools_used, sources
 
 
 def create_app(
@@ -209,9 +222,22 @@ def create_app(
 
     # Shared checkpointer + per-user scoped agents so memory persists without leaking order access across roles
     shared_checkpointer = InMemorySaver()
-    agent_holder: dict[str, Any] = {"model": model, "agents": {}}
+    agent_holder: dict[str, Any] = {"model": model, "agents": {}, "search": None, "search_init": False}
     pending_refunds_by_thread: dict[str, dict[str, Any]] = {}
     ticket_meta: dict[str, dict[str, Any]] = {}
+
+    def _get_help_search() -> Any:
+        if agent_holder["search_init"]:
+            return agent_holder["search"]
+        agent_holder["search_init"] = True
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            return None
+        if os.getenv("WEAVIATE_URL", "").strip() and os.getenv("VOYAGE_API_KEY", "").strip():
+            try:
+                agent_holder["search"] = HelpSearch(get_vector_client(), get_embeddings())
+            except Exception:
+                agent_holder["search"] = None
+        return agent_holder["search"]
 
     def _get_model_and_agent(user: dict[str, Any] | None = None) -> tuple[BaseChatModel, Any]:
         if agent_holder["model"] is None:
@@ -234,6 +260,7 @@ def create_app(
                 scoped,  # type: ignore[arg-type]
                 checkpointer=shared_checkpointer,
                 log_path=str(resolved_log_path),
+                search=_get_help_search(),
             )
         return agent_holder["model"], agent_holder["agents"][scope_key]
 
@@ -423,7 +450,7 @@ def create_app(
             {"messages": input_messages},
             config=cfg,
         )
-        reply, pending, tools_used = _extract_agent_turn(result)
+        reply, pending, tools_used, sources = _extract_agent_turn(result)
 
         if pending:
             pending_refunds_by_thread[req.thread_id] = {
@@ -437,6 +464,7 @@ def create_app(
                 "reply": reply or "Your refund request has been submitted and is waiting for staff approval.",
                 "pending_refunds": pending,
                 "tools_used": tools_used,
+                "sources": sources,
             }
 
         return {
@@ -445,6 +473,7 @@ def create_app(
             "reply": reply,
             "pending_refunds": [],
             "tools_used": tools_used,
+            "sources": sources,
         }
 
     @app.post("/approve", dependencies=[Depends(require_secret)])
@@ -478,7 +507,7 @@ def create_app(
             Command(resume={"decisions": decisions}),
             config={"configurable": {"thread_id": req.thread_id}},
         )
-        reply, still_pending, tools_used = _extract_agent_turn(result)
+        reply, still_pending, tools_used, _ = _extract_agent_turn(result)
 
         commerce.record_audit(
             actor,
