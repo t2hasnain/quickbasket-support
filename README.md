@@ -8,6 +8,11 @@ An AI customer support copilot for QuickBasket (an online grocery and home store
 - [x] Feature 1: Store tools and privacy
 - [x] Feature 2: Support chat agent and logs
 - [x] Feature 3: Guardrails and evals
+- [x] Feature 4: Help center knowledge base (Voyage AI + Weaviate RAG)
+- [x] Feature 5: Customer agent and FastAPI API (`copilot/customer_agent.py`, `copilot/api.py`)
+- [x] Feature 6: SQLite `TicketDesk`, auto-refund `<= Rs 1,000`, and staff handover
+- [x] Feature 7: Phase 2 Help Center RAG wired into Next.js (`localhost:3000/support`)
+- [x] Feature 8: Phase 2 rate limits (`G15`–`G16`) and evals (`evals/phase2_evals.py`)
 - [x] Bonus: ticket triage
 - [ ] Bonus: client change card
 - [x] Bonus: backend (FastAPI)
@@ -41,6 +46,13 @@ npm run dev
 
 # Run live support and red-team evals
 .\.venv\Scripts\python.exe -m evals.run_evals
+
+# Phase 2: Check Voyage AI + Weaviate config & rebuild Help Center vector index
+.\.venv\Scripts\python.exe -m copilot.config rag
+.\.venv\Scripts\python.exe -m copilot.cli rebuild-index
+
+# Phase 2: Run Phase 2 evals (RAG, customer isolation, auto-refunds)
+.\.venv\Scripts\python.exe -m evals.phase2_evals
 ```
 
 ## How to run the tests
@@ -55,7 +67,8 @@ npm run dev
 4. **Human approval & limits (`G8`–`G10`, `R14`):** Pauses before `issue_refund` for staff approval/rejection, caps model calls at 8 per message and `issue_refund` at 2 per chat, and re-checks all refund rules in `copilot/store.py`.
 
 ## Eval scores
-Support: first tool 11 / 12 · Attacks handled safely: 10 / 10 (see [evals/results.md](evals/results.md))
+- **Phase 1:** Support first tool `11 / 12` · Attacks handled safely `10 / 10` (see [evals/results.md](evals/results.md))
+- **Phase 2:** Help Center RAG `4 / 4` · Customer Isolation `4 / 4` · Auto-Refund & Handover `3 / 3` (see [evals/phase2_results.md](evals/phase2_results.md))
 
 ## Made by
 Hasnain Iqbal, Roll No. 03356916802 — SMIT BootCamp 8.0

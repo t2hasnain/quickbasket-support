@@ -5,6 +5,8 @@ from __future__ import annotations
 import hmac
 import os
 import secrets
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +73,13 @@ def create_app(
     store_obj = store if store is not None else Store()
     desk_obj = desk if desk is not None else TicketDesk()
     sessions: dict[str, str] = {}
+    login_failures: dict[str, deque[float]] = defaultdict(deque)
+    chat_hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def _prune(bucket: deque[float], window_s: float, now: float) -> None:
+        cutoff = now - window_s
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
 
     if search is None:
         vec_client = get_vector_client()
@@ -103,16 +112,28 @@ def create_app(
 
     @app.post("/api/login")
     def login(body: LoginRequest) -> dict[str, Any]:
+        cid_key = (body.customer_id or "").strip().upper()
+        now = time.monotonic()
+        bucket = login_failures[cid_key]
+        _prune(bucket, 900.0, now)
+        if len(bucket) >= 5:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed login attempts. Try again later.",
+            )
+
         if not check_login(cust_map, body.customer_id, body.last4):
+            bucket.append(now)
             log_event(
                 log_path,
                 "login_failed",
                 level="WARN",
-                customer_id=(body.customer_id or "").strip().upper(),
+                customer_id=cid_key,
             )
             raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
 
-        cid = body.customer_id.strip().upper()
+        login_failures.pop(cid_key, None)
+        cid = cid_key
         token = secrets.token_urlsafe(32)
         sessions[token] = cid
         log_event(log_path, "login_ok", level="INFO", customer_id=cid)
@@ -135,6 +156,15 @@ def create_app(
         auth: tuple[str, str] = Depends(_require_customer),
     ) -> dict[str, Any]:
         cid, _ = auth
+        now = time.monotonic()
+        bucket = chat_hits[cid]
+        _prune(bucket, 60.0, now)
+        if len(bucket) >= 20:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many chat requests. Please wait a minute.",
+            )
+        bucket.append(now)
         res = chat_once(agent, customer_id=cid, chat_id=body.chat_id, message=body.message)
         return {
             "chat_id": body.chat_id,
