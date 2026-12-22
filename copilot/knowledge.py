@@ -103,7 +103,19 @@ def build_index(
         client.upsert_chunks(target_collection, chunks, vectors)
     else:
         from langchain_weaviate import WeaviateVectorStore
+        from weaviate.classes.config import Configure, DataType, Property
 
+        client.collections.create(
+            name=target_collection,
+            vector_config=Configure.Vectors.self_provided(),
+            properties=[
+                Property(name="text", data_type=DataType.TEXT),
+                Property(name="file", data_type=DataType.TEXT),
+                Property(name="title", data_type=DataType.TEXT),
+                Property(name="heading", data_type=DataType.TEXT),
+                Property(name="source", data_type=DataType.TEXT),
+            ],
+        )
         WeaviateVectorStore.from_documents(
             chunks,
             embeddings,
