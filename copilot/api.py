@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 import secrets
 from pathlib import Path
@@ -21,6 +22,7 @@ from copilot.customer_agent import (
 from copilot.knowledge import HelpSearch
 from copilot.logs import log_event
 from copilot.store import Store
+from copilot.tickets import TicketDesk
 
 
 class LoginRequest(BaseModel):
@@ -31,6 +33,16 @@ class LoginRequest(BaseModel):
 class ChatRequest(BaseModel):
     chat_id: str = "default"
     message: str
+
+
+class StaffStatusRequest(BaseModel):
+    status: str
+    staff_note: str = ""
+
+
+class StaffDecideRequest(BaseModel):
+    approve: bool
+    staff_note: str = ""
 
 
 def create_app(
@@ -57,6 +69,7 @@ def create_app(
 
     cust_map = customers if customers is not None else load_customers()
     store_obj = store if store is not None else Store()
+    desk_obj = desk if desk is not None else TicketDesk()
     sessions: dict[str, str] = {}
 
     if search is None:
@@ -69,7 +82,7 @@ def create_app(
     agent = build_customer_agent(
         model=model_obj,
         store=store_obj,
-        desk=desk,
+        desk=desk_obj,
         search=search_obj,
         customers=cust_map,
         log_path=log_path,
@@ -133,7 +146,40 @@ def create_app(
     @app.get("/api/tickets")
     def tickets(auth: tuple[str, str] = Depends(_require_customer)) -> dict[str, Any]:
         cid, _ = auth
-        rows = desk.list_customer_tickets(cid) if desk is not None else []
-        return {"tickets": rows}
+        return {"tickets": desk_obj.list_customer_tickets(cid)}
+
+    def _require_staff(x_staff_key: str | None = Header(default=None)) -> None:
+        expected = os.getenv("STAFF_API_KEY", "").strip()
+        if not expected or not x_staff_key or not hmac.compare_digest(x_staff_key.strip(), expected):
+            raise HTTPException(status_code=401, detail="Invalid or missing staff key.")
+
+    @app.get("/api/staff/tickets")
+    def staff_list_tickets(
+        status: str | None = None,
+        _: None = Depends(_require_staff),
+    ) -> dict[str, Any]:
+        return {"tickets": desk_obj.list_all_tickets(status=status)}
+
+    @app.patch("/api/staff/tickets/{ticket_id}")
+    def staff_update_ticket(
+        ticket_id: str,
+        body: StaffStatusRequest,
+        _: None = Depends(_require_staff),
+    ) -> dict[str, Any]:
+        try:
+            return desk_obj.update_ticket_status(ticket_id, body.status, staff_note=body.staff_note)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/staff/tickets/{ticket_id}/decide")
+    def staff_decide_ticket(
+        ticket_id: str,
+        body: StaffDecideRequest,
+        _: None = Depends(_require_staff),
+    ) -> dict[str, Any]:
+        try:
+            return desk_obj.decide_refund_ticket(ticket_id, approve=body.approve, staff_note=body.staff_note)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return app
