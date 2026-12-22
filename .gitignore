@@ -22,3 +22,8 @@ node_modules/
 logs/
 
 .DS_Store
+
+# Phase 2 (add these lines to your .gitignore)
+db/
+qdrant_data/
+weaviate_data/

@@ -293,6 +293,7 @@ def build_agent(
     store: Store,
     checkpointer: Any = None,
     log_path: str | Path = "logs/copilot.jsonl",
+    search: Any = None,
 ) -> Any:
     """Build and return the QuickBasket LangChain 1.x support agent with guardrails."""
 
@@ -362,6 +363,22 @@ def build_agent(
         )
 
     tools = [get_order, find_products, check_refund, issue_refund, create_ticket]
+    prompt_text = build_system_prompt()
+    if search is not None:
+
+        @tool
+        def search_help(query: str) -> str:
+            """Search QuickBasket help center articles for policies, delivery fees, areas, or payment rules."""
+            return json.dumps(search.search(query), ensure_ascii=False)
+
+        tools.append(search_help)
+        prompt_text += (
+            "\n\nHelp Center RAG rule:\n"
+            "- For general store policy, delivery fee, delivery area, or payment questions, call `search_help` first, "
+            "answer strictly from its results, and cite the source like `(From: Delivery times and fees › Delivery fee)`. "
+            "If `found` is false, say you could not find it in the help center and offer to create a ticket."
+        )
+
     saver = checkpointer if checkpointer is not None else InMemorySaver()
     middleware = [
         _LoggingAndSafetyMiddleware(log_path=log_path),
@@ -405,7 +422,7 @@ def build_agent(
     return create_agent(
         model=model,
         tools=tools,
-        system_prompt=build_system_prompt(),
+        system_prompt=prompt_text,
         middleware=middleware,
         checkpointer=saver,
     )

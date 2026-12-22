@@ -11,6 +11,7 @@ interface ChatTurn {
   role: "user" | "assistant";
   text: string;
   toolsUsed?: string[];
+  sources?: string[];
   status?: "completed" | "pending_approval";
   pendingRefunds?: PendingRefundAction[];
 }
@@ -21,6 +22,7 @@ interface ChatApiResponse {
   reply: string;
   pending_refunds: PendingRefundAction[];
   tools_used: string[];
+  sources?: string[];
 }
 
 function makeThreadId(): string {
@@ -83,6 +85,7 @@ function SupportCopilotInner() {
         role: "assistant",
         text: res.reply,
         toolsUsed: res.tools_used,
+        sources: res.sources,
         status: res.status,
         pendingRefunds: res.pending_refunds,
       };
@@ -179,6 +182,19 @@ function SupportCopilotInner() {
                   )}
 
                   <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
+
+                  {turn.sources && turn.sources.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-[#E5E7EB] flex flex-wrap gap-1.5">
+                      {turn.sources.map((src, idx) => (
+                        <span
+                          key={`${src}-${idx}`}
+                          className="inline-flex items-center text-[11px] px-2 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46]"
+                        >
+                          From: {src}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {turn.status === "pending_approval" && (
                     <div className="mt-2 p-3 rounded-md bg-[#FEF3C7] border border-[#F59E0B] text-xs text-[#92400E] space-y-1">

@@ -12,7 +12,8 @@ from langchain_core.messages import AIMessage
 from langgraph.types import Command
 
 from copilot.agent import build_agent
-from copilot.config import get_model
+from copilot.config import get_embeddings, get_model, get_vector_client
+from copilot.knowledge import build_index
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
 from copilot.triage import triage_message
@@ -178,6 +179,10 @@ def main(argv: list[str] | None = None) -> None:
     triage_p = sub.add_parser("triage", help="Classify one message using structured output (R19-R23)")
     triage_p.add_argument("message", help="Customer message to triage")
 
+    rebuild_p = sub.add_parser("rebuild-index", help="Index help center markdown pages into Weaviate (K3, K4)")
+    rebuild_p.add_argument("--folder", default="data/help", help="Folder containing help markdown pages")
+    rebuild_p.add_argument("--collection", default=None, help="Target Weaviate collection name")
+
     args = parser.parse_args(argv)
     if args.command == "chat":
         run_chat(log_path=args.log_path)
@@ -190,6 +195,20 @@ def main(argv: list[str] | None = None) -> None:
         model = get_model()
         res = triage_message(args.message, model)
         print(json.dumps(res.model_dump(), indent=2, ensure_ascii=False))
+    elif args.command == "rebuild-index":
+        client = get_vector_client()
+        try:
+            stats = build_index(
+                client,
+                get_embeddings(),
+                collection=args.collection,
+                folder=args.folder,
+            )
+            print(
+                f"Indexed {stats['pages']} help pages ({stats['chunks']} chunks)."
+            )
+        finally:
+            client.close()
 
 
 if __name__ == "__main__":
