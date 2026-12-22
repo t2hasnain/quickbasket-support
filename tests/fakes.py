@@ -71,3 +71,59 @@ class FakeToolChatModel(BaseChatModel):
             raise ValueError("No more scripted structured responses.")
 
         return RunnableLambda(_run)
+
+
+class _FakeCollections:
+    def __init__(self, owner: "FakeWeaviateClient") -> None:
+        self._owner = owner
+
+    def exists(self, name: str) -> bool:
+        return name in self._owner._store
+
+    def delete(self, name: str) -> None:
+        self._owner._store.pop(name, None)
+
+
+class FakeWeaviateClient:
+    """In-memory fake Weaviate client for offline knowledge base tests."""
+
+    is_fake: bool = True
+
+    def __init__(self, should_fail: bool = False) -> None:
+        self.should_fail = should_fail
+        self._store: dict[str, list[tuple[Any, list[float]]]] = {}
+        self.collections = _FakeCollections(self)
+
+    def is_ready(self) -> bool:
+        return not self.should_fail
+
+    def close(self) -> None:
+        return None
+
+    def upsert_chunks(
+        self, collection: str, docs: list[Any], vectors: list[list[float]]
+    ) -> None:
+        if self.should_fail:
+            raise RuntimeError("Simulated Weaviate connection failure")
+        self._store[collection] = list(zip(docs, vectors))
+
+    def similarity_search_with_scores(
+        self, collection: str, query_vector: list[float], k: int = 3
+    ) -> list[tuple[Any, float]]:
+        if self.should_fail:
+            raise RuntimeError("Simulated Weaviate connection failure")
+        items = self._store.get(collection, [])
+        if not items:
+            return []
+
+        def _cosine(a: list[float], b: list[float]) -> float:
+            dot = sum(x * y for x, y in zip(a, b))
+            na = sum(x * x for x in a) ** 0.5
+            nb = sum(y * y for y in b) ** 0.5
+            if na == 0.0 or nb == 0.0:
+                return 0.0
+            return dot / (na * nb)
+
+        scored = [(doc, _cosine(query_vector, vec)) for doc, vec in items]
+        scored.sort(key=lambda pair: pair[1], reverse=True)
+        return scored[:k]

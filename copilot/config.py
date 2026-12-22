@@ -11,17 +11,16 @@ from langchain_core.rate_limiters import InMemoryRateLimiter
 
 
 def get_embeddings():
-    """Create the configured Gemini embedding model for help search."""
+    """Create the configured Voyage AI embedding model for help search."""
     load_dotenv()
-    from langchain_google_genai import GoogleGenerativeAIEmbeddings
+    from langchain_voyageai import VoyageAIEmbeddings
 
-    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+    api_key = os.getenv("VOYAGE_API_KEY", "").strip()
     if not api_key:
-        raise ValueError("Missing GOOGLE_API_KEY for help embeddings.")
-    return GoogleGenerativeAIEmbeddings(
-        model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-001"),
-        output_dimensionality=int(os.getenv("EMBEDDING_DIM", "768")),
-        google_api_key=api_key,
+        raise ValueError("Missing VOYAGE_API_KEY for help embeddings.")
+    return VoyageAIEmbeddings(
+        model=os.getenv("EMBEDDING_MODEL", "voyage-3.5-lite"),
+        voyage_api_key=api_key,
     )
 
 
