@@ -11,6 +11,13 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 
 
+def fake_embeddings():
+    """Return deterministic embeddings for offline retrieval tests."""
+    from langchain_core.embeddings import DeterministicFakeEmbedding
+
+    return DeterministicFakeEmbedding(size=64)
+
+
 class FakeToolChatModel(BaseChatModel):
     """Deterministic fake chat model that scripts text or tool-call replies."""
 
