@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, Clock, RotateCcw, Send, ShieldCheck, Wrench } from "lucide-react";
 import { CustomerShell } from "@/components/Shells";
+import { useAuth } from "@/context/AuthContext";
 import { ApiClientError, type PendingRefundAction, qbApi } from "@/lib/api";
 
 interface ChatTurn {
@@ -32,12 +33,46 @@ function makeThreadId(): string {
 function SupportCopilotInner() {
   const searchParams = useSearchParams();
   const initialPrompt = searchParams.get("prompt") || "";
+  const { user, loading: authLoading } = useAuth();
+  const storageKey = user ? `qb_support_chat_${user.user_id}` : "qb_support_chat_guest";
 
   const [threadId, setThreadId] = useState<string>(() => makeThreadId());
   const [input, setInput] = useState<string>(initialPrompt);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { threadId?: string; turns?: ChatTurn[] };
+        setThreadId(parsed.threadId || makeThreadId());
+        setTurns(Array.isArray(parsed.turns) ? parsed.turns : []);
+      } else {
+        setThreadId(makeThreadId());
+        setTurns([]);
+      }
+    } catch {
+      setThreadId(makeThreadId());
+      setTurns([]);
+    }
+    setHydratedKey(storageKey);
+  }, [authLoading, storageKey]);
+
+  useEffect(() => {
+    if (hydratedKey !== storageKey) return;
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({ threadId, turns: turns.slice(-50) }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [hydratedKey, storageKey, threadId, turns]);
 
   useEffect(() => {
     if (initialPrompt) {
@@ -46,10 +81,19 @@ function SupportCopilotInner() {
   }, [initialPrompt]);
 
   function handleNewChat() {
-    setThreadId(makeThreadId());
+    const nextThread = makeThreadId();
+    setThreadId(nextThread);
     setTurns([]);
     setError(null);
     setInput("");
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({ threadId: nextThread, turns: [] }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 
   async function handleSend(e: React.FormEvent) {
