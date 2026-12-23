@@ -294,6 +294,7 @@ def build_agent(
     checkpointer: Any = None,
     log_path: str | Path = "logs/copilot.jsonl",
     search: Any = None,
+    enable_cart_tools: bool = False,
 ) -> Any:
     """Build and return the QuickBasket LangChain 1.x support agent with guardrails."""
 
@@ -379,6 +380,32 @@ def build_agent(
             "If `found` is false, say you could not find it in the help center and offer to create a ticket."
         )
 
+    if enable_cart_tools:
+
+        @tool
+        def view_cart() -> str:
+            """View the signed-in customer's current shopping cart, delivery fee, and total."""
+            return json.dumps(store.view_cart(), ensure_ascii=False)
+
+        @tool
+        def add_to_cart(sku: str, qty: int = 1) -> str:
+            """Add a product to the signed-in customer's cart. Always call find_products first to get the exact SKU."""
+            return json.dumps(store.add_to_cart(sku, qty), ensure_ascii=False)
+
+        @tool
+        def place_order(area: str, note: str = "") -> str:
+            """Place an order from the signed-in customer's cart for a Karachi delivery area."""
+            return json.dumps(store.place_order(area, note=note), ensure_ascii=False)
+
+        tools.extend([view_cart, add_to_cart, place_order])
+        prompt_text += (
+            "\n\nShopping & Checkout rules:\n"
+            "- You can help signed-in customers shop using `find_products`, `add_to_cart`, `view_cart`, and `place_order`.\n"
+            "- Always call `find_products` first to get the exact `sku` before calling `add_to_cart`.\n"
+            "- Before calling `place_order`, make sure you know the customer's Karachi delivery area and confirm the cart total.\n"
+            "- When `place_order` succeeds, confirm the exact `order_id` (e.g. QB-1029) and total."
+        )
+
     saver = checkpointer if checkpointer is not None else InMemorySaver()
     middleware = [
         _LoggingAndSafetyMiddleware(log_path=log_path),
@@ -418,6 +445,14 @@ def build_agent(
             exit_behavior="end",
         ),
     ]
+    if enable_cart_tools:
+        middleware.append(
+            ToolCallLimitMiddleware(
+                tool_name="place_order",
+                thread_limit=2,
+                exit_behavior="end",
+            )
+        )
 
     return create_agent(
         model=model,
