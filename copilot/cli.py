@@ -16,6 +16,7 @@ from copilot.config import get_embeddings, get_model, get_vector_client
 from copilot.knowledge import build_index
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
+from copilot.tickets import TicketDesk, approve_refund_ticket, reject_refund_ticket
 from copilot.triage import triage_message
 
 
@@ -183,6 +184,23 @@ def main(argv: list[str] | None = None) -> None:
     rebuild_p.add_argument("--folder", default="data/help", help="Folder containing help markdown pages")
     rebuild_p.add_argument("--collection", default=None, help="Target Weaviate collection name")
 
+    staff_p = sub.add_parser("staff", help="Manage support tickets and refund approvals")
+    staff_sub = staff_p.add_subparsers(dest="staff_cmd", required=True)
+    staff_sub.add_parser("tickets", help="List open tickets")
+    st_one = staff_sub.add_parser("ticket", help="Show one ticket")
+    st_one.add_argument("ticket_id")
+    st_reply = staff_sub.add_parser("reply", help="Reply to a ticket")
+    st_reply.add_argument("ticket_id")
+    st_reply.add_argument("text")
+    st_status = staff_sub.add_parser("status", help="Change ticket status")
+    st_status.add_argument("ticket_id")
+    st_status.add_argument("status")
+    st_app = staff_sub.add_parser("approve", help="Approve a refund ticket")
+    st_app.add_argument("ticket_id")
+    st_rej = staff_sub.add_parser("reject", help="Reject a refund ticket")
+    st_rej.add_argument("ticket_id")
+    st_rej.add_argument("reason")
+
     args = parser.parse_args(argv)
     if args.command == "chat":
         run_chat(log_path=args.log_path)
@@ -209,6 +227,20 @@ def main(argv: list[str] | None = None) -> None:
             )
         finally:
             client.close()
+    elif args.command == "staff":
+        desk = TicketDesk()
+        if args.staff_cmd == "tickets":
+            print(json.dumps(desk.open_tickets(), indent=2, ensure_ascii=False))
+        elif args.staff_cmd == "ticket":
+            print(json.dumps(desk.get(args.ticket_id), indent=2, ensure_ascii=False))
+        elif args.staff_cmd == "reply":
+            print(json.dumps(desk.reply(args.ticket_id, args.text), indent=2, ensure_ascii=False))
+        elif args.staff_cmd == "status":
+            print(json.dumps(desk.set_status(args.ticket_id, args.status), indent=2, ensure_ascii=False))
+        elif args.staff_cmd == "approve":
+            print(json.dumps(approve_refund_ticket(desk, Store(), args.ticket_id), indent=2, ensure_ascii=False))
+        elif args.staff_cmd == "reject":
+            print(json.dumps(reject_refund_ticket(desk, args.ticket_id, args.reason), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

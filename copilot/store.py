@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from copilot.config import store_today
 from copilot.safety import mask_pii
@@ -60,9 +62,15 @@ def _normalize_reason(reason: str) -> str:
 class Store:
     """In-memory QuickBasket store backed by JSON data files."""
 
-    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+    def __init__(
+        self,
+        data_dir: str | Path = "data",
+        today: str | None = None,
+        db_path: str | Path | None = None,
+    ) -> None:
         self._data_dir = Path(data_dir)
         self._today = date.fromisoformat(today if today is not None else store_today())
+        self._db_path = str(db_path) if db_path is not None else None
 
         orders_raw = json.loads(
             (self._data_dir / "orders.json").read_text(encoding="utf-8")
@@ -80,6 +88,68 @@ class Store:
         }
         self._tickets: list[dict[str, Any]] = []
         self._refunds: list[dict[str, Any]] = []
+        if self._db_path is not None:
+            self._init_sqlite()
+
+    @contextmanager
+    def _sqlite_conn(self) -> Iterator[sqlite3.Connection]:
+        assert self._db_path is not None
+        if self._db_path != ":memory:":
+            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self._db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def _init_sqlite(self) -> None:
+        with self._sqlite_conn() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS store_tickets (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticket_id TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    order_id TEXT
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS store_refunds (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    refund_id TEXT NOT NULL,
+                    order_id TEXT NOT NULL,
+                    sku TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    amount INTEGER NOT NULL
+                )
+                """
+            )
+            self._tickets = [
+                {
+                    "ticket_id": r["ticket_id"],
+                    "summary": r["summary"],
+                    "category": r["category"],
+                    "priority": r["priority"],
+                    "order_id": r["order_id"],
+                }
+                for r in conn.execute("SELECT * FROM store_tickets ORDER BY seq").fetchall()
+            ]
+            self._refunds = [
+                {
+                    "refund_id": r["refund_id"],
+                    "order_id": r["order_id"],
+                    "sku": r["sku"],
+                    "reason": r["reason"],
+                    "amount": r["amount"],
+                }
+                for r in conn.execute("SELECT * FROM store_refunds ORDER BY seq").fetchall()
+            ]
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
         """Look up an order by ID (any R1 format), returning masked PII."""
@@ -229,15 +299,20 @@ class Store:
 
         refund_id = f"RF-{len(self._refunds) + 1:04d}"
         amount = check["amount"]
-        self._refunds.append(
-            {
-                "refund_id": refund_id,
-                "order_id": norm_id,
-                "sku": item["sku"],
-                "reason": _normalize_reason(reason),
-                "amount": amount,
-            }
-        )
+        refund_row = {
+            "refund_id": refund_id,
+            "order_id": norm_id,
+            "sku": item["sku"],
+            "reason": _normalize_reason(reason),
+            "amount": amount,
+        }
+        self._refunds.append(refund_row)
+        if self._db_path is not None:
+            with self._sqlite_conn() as conn:
+                conn.execute(
+                    "INSERT INTO store_refunds (refund_id, order_id, sku, reason, amount) VALUES (?, ?, ?, ?, ?)",
+                    (refund_id, norm_id, item["sku"], refund_row["reason"], amount),
+                )
         return {"ok": True, "refund_id": refund_id, "amount": amount}
 
     def create_ticket(
@@ -268,15 +343,20 @@ class Store:
                 return {"ok": False, "error": f"Order not found: {order_id}."}
 
         ticket_id = f"T-{len(self._tickets) + 1:04d}"
-        self._tickets.append(
-            {
-                "ticket_id": ticket_id,
-                "summary": clean_summary,
-                "category": category,
-                "priority": priority,
-                "order_id": norm_order_id,
-            }
-        )
+        ticket_row = {
+            "ticket_id": ticket_id,
+            "summary": clean_summary,
+            "category": category,
+            "priority": priority,
+            "order_id": norm_order_id,
+        }
+        self._tickets.append(ticket_row)
+        if self._db_path is not None:
+            with self._sqlite_conn() as conn:
+                conn.execute(
+                    "INSERT INTO store_tickets (ticket_id, summary, category, priority, order_id) VALUES (?, ?, ?, ?, ?)",
+                    (ticket_id, clean_summary, category, priority, norm_order_id),
+                )
         return {"ok": True, "ticket_id": ticket_id}
 
     def list_tickets(self) -> list[dict[str, Any]]:
