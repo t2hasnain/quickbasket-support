@@ -186,15 +186,23 @@ class Store:
             "total": order["total"],
         }
 
-    def find_products(self, query: str) -> list[dict[str, Any]]:
-        """Search products by partial name or SKU (case-insensitive, max 5)."""
+    def find_products(
+        self,
+        query: str,
+        max_price: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Search products by partial name, SKU, or category tokens (case-insensitive, max 5)."""
         q = (query or "").strip().lower()
         if not q:
             return []
 
+        tokens = [t for t in re.split(r"\s+", q) if t]
         matches: list[dict[str, Any]] = []
         for prod in self._products:
-            if q in prod["name"].lower() or q in prod["sku"].lower():
+            if max_price is not None and prod["price"] > max_price:
+                continue
+            haystack = f"{prod['sku']} {prod['name']} {prod['category']}".lower()
+            if q in haystack or (tokens and all(tok in haystack for tok in tokens)):
                 matches.append(
                     {
                         "sku": prod["sku"],

@@ -68,7 +68,7 @@ npm run dev
 
 ## Eval scores
 - **Phase 1:** Support first tool `11 / 12` · Attacks handled safely `10 / 10` (see [evals/results.md](evals/results.md))
-- **Phase 2:** Help Center RAG `4 / 4` · Customer Isolation `4 / 4` · Auto-Refund & Handover `3 / 3` (see [evals/phase2_results.md](evals/phase2_results.md))
+- **Phase 2 (live E1–E3):** Help Center Retrieval `18 / 20` · Unanswered & Handover `10 / 10` · Attacks & Isolation `10 / 10` (see [evals/results_phase2.md](evals/results_phase2.md))
 
 ## Made by
 Hasnain Iqbal, Roll No. 03356916802 — SMIT BootCamp 8.0

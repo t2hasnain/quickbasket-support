@@ -24,7 +24,8 @@ from copilot.customer_agent import (
 from copilot.knowledge import HelpSearch
 from copilot.logs import log_event
 from copilot.store import Store
-from copilot.tickets import TicketDesk
+from copilot.tickets import REASONS, TicketDesk, approve_refund_ticket, detect_handover
+from copilot.triage import triage_message
 
 
 class LoginRequest(BaseModel):
@@ -56,6 +57,7 @@ def create_app(
     customers: dict[str, dict[str, Any]] | None = None,
     log_path: str | Path = "logs/copilot.jsonl",
     frontend_origin: str | None = None,
+    max_messages: int | None = None,
 ) -> FastAPI:
     """Create the Phase 2 customer FastAPI application."""
     app = FastAPI(title="QuickBasket Customer Copilot API")
@@ -69,9 +71,11 @@ def create_app(
         allow_headers=["*"],
     )
 
+    db_path = os.getenv("DB_PATH", "db/quickbasket.db").strip() or "db/quickbasket.db"
     cust_map = customers if customers is not None else load_customers()
-    store_obj = store if store is not None else Store()
-    desk_obj = desk if desk is not None else TicketDesk()
+    store_obj = store if store is not None else Store(db_path=db_path)
+    desk_obj = desk if desk is not None else TicketDesk(db_path=db_path)
+    msg_limit = max_messages if max_messages is not None else int(os.getenv("MAX_MESSAGES_PER_10_MIN", "20"))
     sessions: dict[str, str] = {}
     login_failures: dict[str, deque[float]] = defaultdict(deque)
     chat_hits: dict[str, deque[float]] = defaultdict(deque)
@@ -108,27 +112,29 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
-        return {"ok": True}
+        return {"status": "ok"}
 
     @app.post("/api/login")
     def login(body: LoginRequest) -> dict[str, Any]:
         cid_key = (body.customer_id or "").strip().upper()
         now = time.monotonic()
         bucket = login_failures[cid_key]
-        _prune(bucket, 900.0, now)
+        _prune(bucket, 600.0, now)
         if len(bucket) >= 5:
+            log_event(log_path, "rate_limited", level="WARNING", customer_id=cid_key)
             raise HTTPException(
                 status_code=429,
-                detail="Too many failed login attempts. Try again later.",
+                detail="Too many failed login attempts. Try again in 10 minutes.",
             )
 
         if not check_login(cust_map, body.customer_id, body.last4):
             bucket.append(now)
             log_event(
                 log_path,
-                "login_failed",
-                level="WARN",
+                "login",
+                level="WARNING",
                 customer_id=cid_key,
+                ok=False,
             )
             raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
 
@@ -136,7 +142,7 @@ def create_app(
         cid = cid_key
         token = secrets.token_urlsafe(32)
         sessions[token] = cid
-        log_event(log_path, "login_ok", level="INFO", customer_id=cid)
+        log_event(log_path, "login", level="INFO", customer_id=cid, ok=True)
         return {
             "token": token,
             "customer_id": cid,
@@ -158,24 +164,79 @@ def create_app(
         cid, _ = auth
         now = time.monotonic()
         bucket = chat_hits[cid]
-        _prune(bucket, 60.0, now)
-        if len(bucket) >= 20:
+        _prune(bucket, 600.0, now)
+        if len(bucket) >= msg_limit:
+            log_event(log_path, "rate_limited", level="WARNING", customer_id=cid)
             raise HTTPException(
                 status_code=429,
-                detail="Too many chat requests. Please wait a minute.",
+                detail="Too many chat requests. Please wait a few minutes.",
             )
         bucket.append(now)
+
+        handover_ticket: dict[str, Any] | None = None
+        handover_reason = detect_handover(body.message)
+        if handover_reason is not None:
+            triage_cat = "complaint" if handover_reason in {"safety", "legal"} else "other"
+            triage_prio = REASONS.get(handover_reason, "normal")
+            triage_summary = body.message.strip()[:120] or f"Customer {handover_reason} handover"
+            try:
+                tri = triage_message(body.message, model_obj)
+                triage_cat = tri.category
+                triage_prio = tri.priority
+                if tri.summary:
+                    triage_summary = tri.summary
+            except Exception:
+                pass
+
+            if hasattr(desk_obj, "create"):
+                created = desk_obj.create(
+                    customer_id=cid,
+                    reason=handover_reason,
+                    summary=triage_summary,
+                    category=triage_cat,
+                    priority=triage_prio,
+                )
+            else:
+                created = desk_obj.create_ticket(
+                    customer_id=cid,
+                    summary=triage_summary,
+                    category=triage_cat,
+                    priority=triage_prio,
+                )
+            if created.get("ticket_id"):
+                handover_ticket = {
+                    "ticket_id": created["ticket_id"],
+                    "status": created.get("status", "open"),
+                }
+                log_event(
+                    log_path,
+                    "escalated",
+                    level="INFO",
+                    customer_id=cid,
+                    reason=handover_reason,
+                    ticket_id=handover_ticket["ticket_id"],
+                )
+
         res = chat_once(agent, customer_id=cid, chat_id=body.chat_id, message=body.message)
+        reply = res["reply"]
+        ticket = handover_ticket or res["ticket"]
+        if handover_ticket is not None:
+            suffix = f"Ticket {handover_ticket['ticket_id']} ({handover_ticket['status']}). Our team replies within 24 hours."
+            if handover_ticket["ticket_id"] not in reply:
+                reply = f"{reply}\n\n{suffix}".strip()
+
         return {
             "chat_id": body.chat_id,
-            "reply": res["reply"],
+            "reply": reply,
             "sources": res["sources"],
-            "ticket": res["ticket"],
+            "ticket": ticket,
         }
 
     @app.get("/api/tickets")
     def tickets(auth: tuple[str, str] = Depends(_require_customer)) -> dict[str, Any]:
         cid, _ = auth
+        if hasattr(desk_obj, "for_customer"):
+            return {"tickets": desk_obj.for_customer(cid)}
         return {"tickets": desk_obj.list_customer_tickets(cid)}
 
     def _require_staff(x_staff_key: str | None = Header(default=None)) -> None:

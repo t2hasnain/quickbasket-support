@@ -71,14 +71,22 @@ def get_vector_client():
     if url:
         if not key:
             raise ValueError("Missing WEAVIATE_API_KEY for Weaviate Cloud.")
-        return weaviate.connect_to_weaviate_cloud(
-            cluster_url=url,
-            auth_credentials=Auth.api_key(key),
-            skip_init_checks=True,
-            additional_config=AdditionalConfig(
-                timeout=Timeout(init=30, query=60, insert=120)
-            ),
-        )
+        import time
+
+        for attempt in range(3):
+            try:
+                return weaviate.connect_to_weaviate_cloud(
+                    cluster_url=url,
+                    auth_credentials=Auth.api_key(key),
+                    skip_init_checks=True,
+                    additional_config=AdditionalConfig(
+                        timeout=Timeout(init=60, query=60, insert=120)
+                    ),
+                )
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(3)
     return weaviate.connect_to_local(
         port=int(os.getenv("WEAVIATE_LOCAL_HTTP_PORT", "8080")),
         grpc_port=int(os.getenv("WEAVIATE_LOCAL_GRPC_PORT", "50051")),

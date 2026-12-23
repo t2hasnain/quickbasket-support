@@ -69,12 +69,20 @@ class TicketDesk:
 
     def __init__(self, db_path: str | Path = "data/tickets.db") -> None:
         self.db_path = str(db_path)
-        if self.db_path != ":memory:":
+        self._mem_conn: sqlite3.Connection | None = None
+        if self.db_path == ":memory:":
+            self._mem_conn = sqlite3.connect(":memory:", check_same_thread=False)
+            self._mem_conn.row_factory = sqlite3.Row
+        else:
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
+        if self._mem_conn is not None:
+            with self._mem_conn:
+                yield self._mem_conn
+            return
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         try:

@@ -13,7 +13,6 @@ import {
   type StaffPermissions,
   type StoreSettings,
   type UserPublic,
-  formatRs,
   qbApi,
 } from "@/lib/api";
 
@@ -83,7 +82,8 @@ export default function AdminPanelPage() {
 
   useEffect(() => {
     if (user?.role === "admin") {
-      void loadAdminData();
+      const timer = setTimeout(() => void loadAdminData(), 0);
+      return () => clearTimeout(timer);
     }
   }, [user, loadAdminData]);
 
