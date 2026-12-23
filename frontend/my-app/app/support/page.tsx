@@ -422,9 +422,6 @@ function SupportCopilotInner() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Link href="/customer" className="qb-btn-secondary text-xs py-1.5">
-                Phase 2 Customer Login →
-              </Link>
               <button
                 type="button"
                 onClick={handleNewChat}
