@@ -37,7 +37,7 @@ function SupportCopilotInner() {
   const storageKey = user ? `qb_support_chat_${user.user_id}` : "qb_support_chat_guest";
 
   const [threadId, setThreadId] = useState<string>(() => makeThreadId());
-  const [input, setInput] = useState<string>(initialPrompt);
+  const [input, setInput] = useState<string>(() => initialPrompt);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -45,21 +45,24 @@ function SupportCopilotInner() {
 
   useEffect(() => {
     if (authLoading) return;
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { threadId?: string; turns?: ChatTurn[] };
-        setThreadId(parsed.threadId || makeThreadId());
-        setTurns(Array.isArray(parsed.turns) ? parsed.turns : []);
-      } else {
+    const timer = setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { threadId?: string; turns?: ChatTurn[] };
+          setThreadId(parsed.threadId || makeThreadId());
+          setTurns(Array.isArray(parsed.turns) ? parsed.turns : []);
+        } else {
+          setThreadId(makeThreadId());
+          setTurns([]);
+        }
+      } catch {
         setThreadId(makeThreadId());
         setTurns([]);
       }
-    } catch {
-      setThreadId(makeThreadId());
-      setTurns([]);
-    }
-    setHydratedKey(storageKey);
+      setHydratedKey(storageKey);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [authLoading, storageKey]);
 
   useEffect(() => {
@@ -73,12 +76,6 @@ function SupportCopilotInner() {
       // Ignore storage quota errors
     }
   }, [hydratedKey, storageKey, threadId, turns]);
-
-  useEffect(() => {
-    if (initialPrompt) {
-      setInput(initialPrompt);
-    }
-  }, [initialPrompt]);
 
   function handleNewChat() {
     const nextThread = makeThreadId();

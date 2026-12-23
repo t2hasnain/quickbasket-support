@@ -88,9 +88,12 @@ export default function StaffDeskPage() {
 
   useEffect(() => {
     if (user && (user.role === "staff" || user.role === "admin")) {
-      if (!canRefunds && canTickets) setActiveTab("tickets");
-      else if (!canRefunds && canOrders) setActiveTab("orders");
-      void loadWorkspace();
+      const timer = setTimeout(() => {
+        if (!canRefunds && canTickets) setActiveTab("tickets");
+        else if (!canRefunds && canOrders) setActiveTab("orders");
+        void loadWorkspace();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [user, canRefunds, canTickets, canOrders, loadWorkspace]);
 

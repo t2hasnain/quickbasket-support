@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import uuid
 from pathlib import Path
 from typing import Any
@@ -228,7 +229,8 @@ def main(argv: list[str] | None = None) -> None:
         finally:
             client.close()
     elif args.command == "staff":
-        desk = TicketDesk()
+        db_path = os.getenv("DB_PATH", "db/quickbasket.db").strip() or "db/quickbasket.db"
+        desk = TicketDesk(db_path=db_path)
         if args.staff_cmd == "tickets":
             print(json.dumps(desk.open_tickets(), indent=2, ensure_ascii=False))
         elif args.staff_cmd == "ticket":
@@ -238,7 +240,7 @@ def main(argv: list[str] | None = None) -> None:
         elif args.staff_cmd == "status":
             print(json.dumps(desk.set_status(args.ticket_id, args.status), indent=2, ensure_ascii=False))
         elif args.staff_cmd == "approve":
-            print(json.dumps(approve_refund_ticket(desk, Store(), args.ticket_id), indent=2, ensure_ascii=False))
+            print(json.dumps(approve_refund_ticket(desk, Store(db_path=db_path), args.ticket_id), indent=2, ensure_ascii=False))
         elif args.staff_cmd == "reject":
             print(json.dumps(reject_refund_ticket(desk, args.ticket_id, args.reason), indent=2, ensure_ascii=False))
 

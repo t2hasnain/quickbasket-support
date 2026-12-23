@@ -135,12 +135,16 @@ class HelpSearch:
         client: Any,
         embeddings: Any,
         collection: str | None = None,
-        min_score: float = 0.6,
+        min_score: float | None = None,
     ) -> None:
         self.client = client
         self.embeddings = embeddings
         self.collection = collection or os.getenv("WEAVIATE_COLLECTION", "QuickBasketHelp")
-        self.min_score = min_score
+        self.min_score = (
+            min_score
+            if min_score is not None
+            else float(os.getenv("MIN_SCORE", "0.45"))
+        )
 
     def search(self, query: str) -> dict[str, Any]:
         """Return up to 3 matching help excerpts, or `found=False` below `min_score`."""

@@ -38,7 +38,8 @@ export default function CustomerOrdersPage() {
 
   useEffect(() => {
     if (user) {
-      void fetchOrders();
+      const timer = setTimeout(() => void fetchOrders(), 0);
+      return () => clearTimeout(timer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
