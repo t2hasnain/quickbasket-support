@@ -55,11 +55,15 @@ class ScopedStore:
         order_owners: dict[str, str],
         user: dict[str, Any] | None,
         ticket_meta: dict[str, dict[str, Any]],
+        commerce: CommerceService | None = None,
+        limiter: SlidingWindowRateLimiter | None = None,
     ) -> None:
         self._base = base
         self._order_owners = order_owners
         self._user = user
         self._ticket_meta = ticket_meta
+        self._commerce = commerce
+        self._limiter = limiter
 
     @property
     def _role(self) -> str:
@@ -147,6 +151,56 @@ class ScopedStore:
     def list_refunds(self) -> list[dict[str, Any]]:
         return self._base.list_refunds()
 
+    def view_cart(self) -> dict[str, Any]:
+        if self._role == "guest" or not self._user:
+            return {"ok": False, "error": "Please sign in to view your cart."}
+        if not self._commerce:
+            return {"ok": False, "error": "Cart service unavailable."}
+        return {"ok": True, **self._commerce.get_cart(self._user["user_id"])}
+
+    def add_to_cart(self, sku: str, qty: int = 1) -> dict[str, Any]:
+        if self._role == "guest" or not self._user:
+            return {"ok": False, "error": "Please sign in to add items to your cart."}
+        if not self._commerce:
+            return {"ok": False, "error": "Cart service unavailable."}
+        if not (1 <= qty <= 20):
+            return {"ok": False, "error": "Quantity must be between 1 and 20 per request."}
+        try:
+            if self._limiter:
+                self._limiter.check_and_record(
+                    "copilot_cart", self._user["user_id"], limit=30, window_s=60.0
+                )
+            resolved_sku = (sku or "").strip()
+            if resolved_sku.lower() not in self._commerce.store._products_by_sku:
+                found = [p for p in self._base.find_products(resolved_sku) if p.get("in_stock")]
+                if len(found) == 1:
+                    resolved_sku = found[0]["sku"]
+            cart = self._commerce.add_to_cart(self._user["user_id"], resolved_sku, qty)
+            return {"ok": True, "added_sku": resolved_sku, "cart": cart}
+        except HTTPException as exc:
+            return {"ok": False, "error": str(exc.detail)}
+
+    def place_order(self, area: str, note: str = "") -> dict[str, Any]:
+        if self._role == "guest" or not self._user:
+            return {"ok": False, "error": "Please sign in to place an order."}
+        if not self._commerce:
+            return {"ok": False, "error": "Checkout service unavailable."}
+        clean_area = (area or "").strip()
+        if len(clean_area) < 2:
+            return {"ok": False, "error": "Please provide your Karachi delivery area."}
+        try:
+            if self._limiter:
+                self._limiter.check_and_record(
+                    "checkout", self._user["user_id"], limit=5, window_s=600.0
+                )
+            order = self._commerce.checkout(
+                self._user,
+                CheckoutRequest(area=clean_area, note=(note or "").strip()),
+            )
+            return {"ok": True, "order": order}
+        except HTTPException as exc:
+            return {"ok": False, "error": str(exc.detail)}
+
 
 def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
     """Extract final reply, pending HITL refund actions, and tools used in the latest turn."""
@@ -160,6 +214,7 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
     final_reply = ""
     tools_used: list[str] = []
     sources: list[str] = []
+    created_order: dict[str, Any] | None = None
     for msg in turn_messages:
         if isinstance(msg, AIMessage):
             for tc in getattr(msg, "tool_calls", []) or []:
@@ -179,6 +234,15 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
                         sources.append(src)
             except Exception:
                 pass
+        elif isinstance(msg, ToolMessage) and msg.name == "place_order":
+            try:
+                import json as _json
+
+                payload = _json.loads(str(msg.content))
+                if payload.get("ok") and isinstance(payload.get("order"), dict):
+                    created_order = payload["order"]
+            except Exception:
+                pass
 
     pending: list[dict[str, Any]] = []
     for intr in result.get("__interrupt__", []) or []:
@@ -191,7 +255,7 @@ def _extract_agent_turn(result: dict[str, Any]) -> tuple[str, list[dict[str, Any
                     "args": req.get("args", {}),
                 }
             )
-    return final_reply, pending, tools_used, sources
+    return final_reply, pending, tools_used, sources, created_order
 
 
 def create_app(
@@ -254,6 +318,8 @@ def create_app(
                 order_owners=commerce._order_owners,
                 user=user,
                 ticket_meta=ticket_meta,
+                commerce=commerce,
+                limiter=limiter,
             )
             agent_holder["agents"][scope_key] = build_agent(
                 agent_holder["model"],
@@ -261,6 +327,7 @@ def create_app(
                 checkpointer=shared_checkpointer,
                 log_path=str(resolved_log_path),
                 search=_get_help_search(),
+                enable_cart_tools=True,
             )
         return agent_holder["model"], agent_holder["agents"][scope_key]
 
@@ -450,7 +517,7 @@ def create_app(
             {"messages": input_messages},
             config=cfg,
         )
-        reply, pending, tools_used, sources = _extract_agent_turn(result)
+        reply, pending, tools_used, sources, created_order = _extract_agent_turn(result)
 
         if pending:
             pending_refunds_by_thread[req.thread_id] = {
@@ -465,6 +532,7 @@ def create_app(
                 "pending_refunds": pending,
                 "tools_used": tools_used,
                 "sources": sources,
+                "created_order": created_order,
             }
 
         return {
@@ -474,6 +542,7 @@ def create_app(
             "pending_refunds": [],
             "tools_used": tools_used,
             "sources": sources,
+            "created_order": created_order,
         }
 
     @app.post("/approve", dependencies=[Depends(require_secret)])
@@ -507,7 +576,7 @@ def create_app(
             Command(resume={"decisions": decisions}),
             config={"configurable": {"thread_id": req.thread_id}},
         )
-        reply, still_pending, tools_used, _ = _extract_agent_turn(result)
+        reply, still_pending, tools_used, _, _ = _extract_agent_turn(result)
 
         commerce.record_audit(
             actor,

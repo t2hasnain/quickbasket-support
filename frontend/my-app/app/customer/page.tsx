@@ -264,8 +264,7 @@ export default function Phase2CustomerPage() {
                   QuickBasket Customer Care · {session.name} ({session.customer_id})
                 </h1>
                 <p className="text-xs text-[#4B5563]">
-                  Help Center RAG · Scoped Orders · Auto-refunds up to Rs 1,000 · Chat ID:{" "}
-                  <span className="font-mono-id">{chatId}</span>
+                  Help Center RAG · Scoped Orders · Auto-refunds up to Rs 1,000
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
