@@ -2,29 +2,42 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Minus, Plus, Search } from "lucide-react";
+import {
+  Check,
+  Leaf,
+  Minus,
+  PackageCheck,
+  Plus,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Truck,
+  X,
+  Zap,
+} from "lucide-react";
 import { CustomerShell } from "@/components/Shells";
+import { ProductArtwork } from "@/components/ProductArtwork";
 import { useAuth } from "@/context/AuthContext";
 import { type Product, type StoreSettings, formatRs, qbApi } from "@/lib/api";
 
-const CATEGORY_CARDS: Array<{
-  id: Product["category"];
+const DEPARTMENTS: Array<{
+  id: "all" | Product["category"];
   label: string;
-  timing: string;
-  image: string;
+  hint: string;
+  icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: "fresh", label: "Fresh Produce & Dairy", timing: "Same-day · 1-day refund", image: "/images/fresh.jpg" },
-  { id: "grocery", label: "Grocery & Staples", timing: "Next-day · 7-day refund", image: "/images/grocery.jpg" },
-  { id: "household", label: "Household Care", timing: "Next-day · 7-day refund", image: "/images/household.jpg" },
-  { id: "electronics", label: "Home Appliances", timing: "Next-day · 7-day warranty", image: "/images/electronics.jpg" },
+  { id: "all", label: "All Departments", hint: "Full Karachi catalog", icon: ShoppingBag },
+  { id: "fresh", label: "Fresh & Dairy", hint: "Same-day · 1-day refund", icon: Leaf },
+  { id: "grocery", label: "Grocery & Staples", hint: "Next-day · 7-day refund", icon: PackageCheck },
+  { id: "household", label: "Household Care", hint: "Next-day · 7-day refund", icon: Sparkles },
+  { id: "electronics", label: "Electronics", hint: "Next-day · 7-day warranty", icon: Zap },
 ];
 
-const CATEGORY_IMAGES: Record<Product["category"], string> = {
-  fresh: "/images/fresh.jpg",
-  grocery: "/images/grocery.jpg",
-  household: "/images/household.jpg",
-  electronics: "/images/electronics.jpg",
-};
+function splitTitleAndPack(name: string): { title: string; pack: string | null } {
+  const match = name.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (!match) return { title: name, pack: null };
+  return { title: match[1].trim(), pack: match[2].trim() };
+}
 
 export default function CustomerStorefrontPage() {
   const router = useRouter();
@@ -34,6 +47,8 @@ export default function CustomerStorefrontPage() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [category, setCategory] = useState<string>("all");
   const [query, setQuery] = useState<string>("");
+  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "price_desc">("featured");
   const [loading, setLoading] = useState<boolean>(true);
   const [busySku, setBusySku] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +79,13 @@ export default function CustomerStorefrontPage() {
   }, []);
 
   const countsByCategory = useMemo(() => {
-    const counts: Record<string, number> = { fresh: 0, grocery: 0, household: 0, electronics: 0 };
+    const counts: Record<string, number> = {
+      all: products.length,
+      fresh: 0,
+      grocery: 0,
+      household: 0,
+      electronics: 0,
+    };
     for (const p of products) {
       counts[p.category] = (counts[p.category] || 0) + 1;
     }
@@ -73,14 +94,23 @@ export default function CustomerStorefrontPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (category !== "all" && p.category !== category) return false;
-      if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) {
-        return false;
+      if (inStockOnly && !p.in_stock) return false;
+      if (q) {
+        const hay = `${p.name} ${p.sku} ${p.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [products, category, query]);
+    if (sortBy === "price_asc") {
+      return [...list].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === "price_desc") {
+      return [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [products, category, query, inStockOnly, sortBy]);
 
   const cartQtyBySku = useMemo(() => {
     const map: Record<string, number> = {};
@@ -112,97 +142,156 @@ export default function CustomerStorefrontPage() {
     }
   }
 
+  const freeThreshold = settings?.free_delivery_threshold ?? 5000;
+  const freePct = Math.min(100, Math.round((cart.subtotal / freeThreshold) * 100));
+  const activeDept = DEPARTMENTS.find((d) => d.id === category) || DEPARTMENTS[0];
+
   return (
     <CustomerShell announcement={settings?.announcement}>
       <div className="space-y-6">
-        {/* Market Header + Search */}
-        <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5E7EB] pb-5">
-          <div>
-            <p className="text-[11px] font-mono-id uppercase tracking-wider text-[#14532D] font-semibold">
+        {/* Clean Retail Header + Search */}
+        <section className="qb-card bg-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 text-[11px] font-mono-id uppercase tracking-wider text-[#14532D] font-semibold bg-[#ECFDF5] px-2.5 py-1 rounded-full">
+              <Truck className="w-3.5 h-3.5" />
               Karachi Dispatch · {settings?.delivery_hours || "9:00 AM – 9:00 PM"}
-            </p>
-            <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#111827] mt-1">
-              Shop Groceries & Essentials
+            </div>
+            <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#111827] pt-0.5">
+              Fresh Groceries &amp; Home Essentials
             </h1>
-            <p className="text-xs sm:text-sm text-[#4B5563] mt-1">
-              Free delivery on baskets {formatRs(settings?.free_delivery_threshold ?? 5000)} or more · Cash or Card on delivery.
+            <p className="text-xs sm:text-sm text-[#4B5563]">
+              Free delivery on orders {formatRs(freeThreshold)}+ · Cash or Card on delivery · Instant tracking.
             </p>
           </div>
 
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search items or SKU (milk, rice, E-401)..."
-              className="qb-input pl-9 bg-white"
-            />
+          <div className="w-full lg:w-96 space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search milk, bananas, rice, LED bulbs, E-401..."
+                className="qb-input pl-9 pr-8 bg-[#FAF9F6]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
-        {/* Visual Department Strip (Real Category Photography) */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {CATEGORY_CARDS.map((cat) => {
-            const isActive = category === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(isActive ? "all" : cat.id)}
-                className={`group text-left rounded-[10px] overflow-hidden border transition-all bg-white cursor-pointer ${
-                  isActive
-                    ? "border-[#14532D] ring-2 ring-[#14532D]/20"
-                    : "border-[#E5E7EB] hover:border-[#9CA3AF]"
-                }`}
-              >
-                <div className="relative h-28 sm:h-32 w-full overflow-hidden bg-[#F4F5F4]">
-                  <img
-                    src={cat.image}
-                    alt={cat.label}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
-                  <div className="absolute bottom-2.5 left-3 right-3 flex items-end justify-between text-white">
-                    <div>
-                      <p className="font-display font-semibold text-xs sm:text-sm leading-tight">
-                        {cat.label}
-                      </p>
-                      <p className="text-[11px] text-white/85 mt-0.5">{cat.timing}</p>
-                    </div>
-                    <span className="font-mono-id text-[11px] bg-black/45 px-1.5 py-0.5 rounded tabular-nums">
-                      {countsByCategory[cat.id] || 0}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </section>
-
-        {/* Filter Status Bar */}
-        <div className="flex items-center justify-between text-xs text-[#4B5563]">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-[#111827]">
-              Showing {filtered.length} {filtered.length === 1 ? "item" : "items"}
-            </span>
-            {category !== "all" && (
-              <button
-                type="button"
-                onClick={() => setCategory("all")}
-                className="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#14532D] font-medium cursor-pointer"
-              >
-                {category} ×
-              </button>
-            )}
-          </div>
-          {category !== "all" && (
+        {/* Live Free Delivery Progress Strip (when cart has items) */}
+        {user && cart.subtotal > 0 && (
+          <section className="qb-card bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex-1 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-[#111827]">
+                  {cart.amount_to_free_delivery === 0
+                    ? "You unlocked FREE Karachi delivery!"
+                    : `Add ${formatRs(cart.amount_to_free_delivery)} more for FREE delivery`}
+                </span>
+                <span className="font-mono-id text-[#14532D] font-semibold">
+                  {formatRs(cart.subtotal)} / {formatRs(freeThreshold)}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] overflow-hidden">
+                <div
+                  className="h-full bg-[#14532D] transition-all duration-300 rounded-full"
+                  style={{ width: `${freePct}%` }}
+                />
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => setCategory("all")}
+              onClick={() => setCartOpen(true)}
+              className="qb-btn-primary text-xs py-1.5 shrink-0"
+            >
+              View Basket ({cart.items.reduce((s, i) => s + i.qty, 0)})
+            </button>
+          </section>
+        )}
+
+        {/* Department Navigation Pills (distinct from Product Cards) */}
+        <section className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {DEPARTMENTS.map((dept) => {
+              const Icon = dept.icon;
+              const active = category === dept.id;
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  onClick={() => setCategory(dept.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-all cursor-pointer ${
+                    active
+                      ? "bg-[#14532D] text-white border-[#14532D] shadow-xs"
+                      : "bg-white text-[#374151] border-[#E5E7EB] hover:border-[#9CA3AF] hover:bg-[#F9FAFB]"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{dept.label}</span>
+                  <span
+                    className={`font-mono-id text-[10px] px-1.5 py-0.2 rounded-full ${
+                      active ? "bg-white/20 text-white" : "bg-[#F3F4F6] text-[#6B7280]"
+                    }`}
+                  >
+                    {countsByCategory[dept.id] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3 text-xs shrink-0">
+            <label className="inline-flex items-center gap-1.5 text-[#374151] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(e) => setInStockOnly(e.target.checked)}
+                className="accent-[#14532D] rounded cursor-pointer"
+              />
+              In stock only
+            </label>
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as "featured" | "price_asc" | "price_desc")
+              }
+              className="rounded-md border border-[#D1D5DB] bg-white px-2.5 py-1.5 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#14532D]"
+              aria-label="Sort products"
+            >
+              <option value="featured">Sort: Featured</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </select>
+          </div>
+        </section>
+
+        {/* Results Meta Line */}
+        <div className="flex items-center justify-between text-xs text-[#6B7280] border-b border-[#E5E7EB] pb-2.5">
+          <span>
+            <strong className="text-[#111827]">{filtered.length}</strong>{" "}
+            {filtered.length === 1 ? "product" : "products"} · {activeDept.hint}
+          </span>
+          {(category !== "all" || query || inStockOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategory("all");
+                setQuery("");
+                setInStockOnly(false);
+              }}
               className="text-[#14532D] font-medium hover:underline cursor-pointer"
             >
-              Show all categories
+              Reset filters
             </button>
           )}
         </div>
@@ -215,14 +304,14 @@ export default function CustomerStorefrontPage() {
         ) : loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, idx) => (
-              <div key={idx} className="qb-card p-4 h-52 animate-pulse bg-white" />
+              <div key={idx} className="qb-card p-4 h-64 animate-pulse bg-white" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="qb-card p-10 text-center space-y-2 bg-white">
             <p className="text-sm font-semibold text-[#111827]">No matching products</p>
             <p className="text-xs text-[#6B7280]">
-              Try clearing your search or switching department filters.
+              Try clearing your search or switching departments.
             </p>
           </div>
         ) : (
@@ -230,54 +319,50 @@ export default function CustomerStorefrontPage() {
             {filtered.map((prod) => {
               const qtyInCart = cartQtyBySku[prod.sku] || 0;
               const isBusy = busySku === prod.sku;
+              const { title, pack } = splitTitleAndPack(prod.name);
 
               return (
                 <article
                   key={prod.sku}
-                  className="qb-card overflow-hidden flex flex-col justify-between bg-white hover:border-[#9CA3AF] transition-colors"
+                  className={`group qb-card overflow-hidden flex flex-col justify-between bg-white transition-all duration-200 ${
+                    prod.in_stock
+                      ? "hover:border-[#9CA3AF] hover:shadow-sm"
+                      : "opacity-75"
+                  }`}
                 >
                   <div>
-                    <div className="relative h-28 bg-[#FAF9F6] border-b border-[#E5E7EB] overflow-hidden">
-                      <img
-                        src={CATEGORY_IMAGES[prod.category]}
-                        alt={prod.name}
-                        className="w-full h-full object-cover opacity-90"
-                      />
-                      <span className="absolute top-2 left-2 font-mono-id text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/95 text-[#374151] border border-[#E5E7EB]">
-                        {prod.sku}
-                      </span>
-                      {prod.category === "fresh" && (
-                        <span className="absolute top-2 right-2 text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]">
+                    {/* Distinct Per-SKU Studio Product Visual */}
+                    <div className="relative h-36 border-b border-[#E5E7EB] overflow-hidden">
+                      <div className="w-full h-full transition-transform duration-300 group-hover:scale-105">
+                        <ProductArtwork sku={prod.sku} category={prod.category} />
+                      </div>
+                      {prod.category === "fresh" && prod.in_stock && (
+                        <span className="absolute top-2.5 right-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#14532D] border border-[#86EFAC]">
                           Same-day
+                        </span>
+                      )}
+                      {!prod.in_stock && (
+                        <span className="absolute top-2.5 right-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5]">
+                          Out of stock
                         </span>
                       )}
                     </div>
 
-                    <div className="p-4 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] uppercase tracking-wide font-medium text-[#6B7280]">
-                          {prod.category}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                            prod.in_stock ? "text-[#166534]" : "text-[#991B1B]"
-                          }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              prod.in_stock ? "bg-[#166534]" : "bg-[#991B1B]"
-                            }`}
-                          />
-                          {prod.in_stock ? "In Stock" : "Out of Stock"}
-                        </span>
+                    <div className="p-4 space-y-1">
+                      <div className="flex items-center justify-between text-[10px] font-mono-id uppercase tracking-wider text-[#6B7280]">
+                        <span>{prod.category}</span>
+                        <span>{prod.sku}</span>
                       </div>
-                      <h2 className="font-display font-semibold text-sm text-[#111827] leading-snug">
-                        {prod.name}
+                      <h2 className="font-display font-semibold text-[15px] text-[#111827] leading-snug">
+                        {title}
                       </h2>
+                      <p className="text-xs text-[#6B7280] min-h-[16px]">
+                        {pack || "Standard pack"}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="px-4 py-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2 bg-[#FAF9F6]/50">
+                  <div className="px-4 py-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2 bg-[#FAF9F6]/60">
                     <span className="font-display font-bold text-base text-[#111827] tabular-nums">
                       {formatRs(prod.price)}
                     </span>
@@ -286,9 +371,9 @@ export default function CustomerStorefrontPage() {
                       <button
                         type="button"
                         disabled
-                        className="qb-btn-secondary py-1.5 px-3 text-xs"
+                        className="qb-btn-secondary py-1.5 px-3 text-xs opacity-70"
                       >
-                        Unavailable
+                        Sold out
                       </button>
                     ) : qtyInCart > 0 ? (
                       <div className="inline-flex items-center border border-[#14532D] rounded-md bg-[#DCFCE7]">
@@ -296,7 +381,7 @@ export default function CustomerStorefrontPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleQty(prod.sku, qtyInCart - 1)}
-                          className="p-1.5 text-[#14532D] hover:bg-[#BBF7D0]"
+                          className="p-1.5 text-[#14532D] hover:bg-[#BBF7D0] transition-colors cursor-pointer"
                           aria-label="Decrease quantity"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -304,7 +389,7 @@ export default function CustomerStorefrontPage() {
                         <button
                           type="button"
                           onClick={() => setCartOpen(true)}
-                          className="px-2.5 text-xs font-bold text-[#14532D] tabular-nums inline-flex items-center gap-1"
+                          className="px-2.5 text-xs font-bold text-[#14532D] tabular-nums inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Check className="w-3 h-3" />
                           {qtyInCart}
@@ -313,7 +398,7 @@ export default function CustomerStorefrontPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleQty(prod.sku, qtyInCart + 1)}
-                          className="p-1.5 text-[#14532D] hover:bg-[#BBF7D0]"
+                          className="p-1.5 text-[#14532D] hover:bg-[#BBF7D0] transition-colors cursor-pointer"
                           aria-label="Increase quantity"
                         >
                           <Plus className="w-3.5 h-3.5" />
@@ -324,7 +409,7 @@ export default function CustomerStorefrontPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleAdd(prod.sku)}
-                        className="qb-btn-primary py-1.5 px-3 text-xs"
+                        className="qb-btn-primary py-1.5 px-3.5 text-xs transition-transform active:scale-95"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add
